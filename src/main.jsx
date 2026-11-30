@@ -413,7 +413,7 @@ function App() {
   const savingDocumentIds = useRef(new Set())
   const [savingDocuments, setSavingDocuments] = useState(() => new Set())
   const [viewingPdf, setViewingPdf] = useState(null)
-  const [pdfPreview, setPdfPreview] = useState(null)
+  const pdfTabsRef = useRef(new Map())
   const deletingRecords = useRef(new Set())
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef(null)
@@ -1096,36 +1096,49 @@ function App() {
   const viewRecordPdf = async (record) => {
     if (downloadingPdf || viewingPdf) return
     const key = `${page}:${record.id}`
-    if (pdfPreview) {
-      URL.revokeObjectURL(pdfPreview.url)
-      setPdfPreview(null)
+    const pdfTab = window.open('about:blank', '_blank')
+    if (!pdfTab) {
+      setMessage('Chrome memblokir tab baru. Izinkan pop-up untuk membuka PDF.')
+      return
     }
 
+    pdfTab.opener = null
+    try {
+      pdfTab.document.title = 'Menyiapkan PDF'
+      pdfTab.document.body.innerHTML = '<main style="min-height:100vh;display:grid;place-content:center;gap:12px;font:16px Arial,sans-serif;color:#173b67"><span style="width:24px;height:24px;border:3px solid #dbeafe;border-top-color:#0759b5;border-radius:50%;animation:spin .8s linear infinite;margin:auto"></span><span>Menyiapkan PDF...</span></main><style>@keyframes spin{to{transform:rotate(360deg)}}</style>'
+      pdfTab.document.body.style.margin = '0'
+    } catch { /* The PDF can still open if the browser blocks the temporary loading view. */ }
+
     setViewingPdf(key)
-    setMessage('Menyiapkan PDF untuk ditampilkan...')
+    setMessage('Menyiapkan PDF untuk tab baru...')
     try {
       await waitForUiPaint()
       const url = page === 'receipt' ? await previewReceiptPdf(record) : await previewDocumentPdf(record)
-      setPdfPreview({ key, url })
+      if (pdfTab.closed) {
+        URL.revokeObjectURL(url)
+        return
+      }
+      pdfTab.location.replace(url)
+      const cleanupTimer = window.setInterval(() => {
+        if (!pdfTab.closed) return
+        window.clearInterval(cleanupTimer)
+        URL.revokeObjectURL(url)
+        pdfTabsRef.current.delete(pdfTab)
+      }, 1000)
+      pdfTabsRef.current.set(pdfTab, { url, cleanupTimer })
       setMessage('')
     } catch (error) {
+      if (!pdfTab.closed) pdfTab.close()
       setMessage(error.message || 'PDF gagal dibuka. Coba lagi.')
     } finally {
       setViewingPdf(null)
     }
   }
-
   const previewReceiptPdf = async (receipt) => {
     const invoice = findReceiptInvoice(receipt)
     if (!invoice) throw new Error('Invoice untuk kuitansi ini tidak ditemukan di penyimpanan lokal.')
     const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
     return previewPdf({ kind: 'receipt', receipt, invoice, company: pdfCompany }, pdfFileName('receipt', receipt.number, receipt.receivedFrom || invoice.companyName))
-  }
-
-  const closePdfPreview = () => {
-    if (!pdfPreview) return
-    URL.revokeObjectURL(pdfPreview.url)
-    setPdfPreview(null)
   }
 
   const createInvoiceFrom = async (quotation) => {
@@ -1291,12 +1304,6 @@ function App() {
     {modal === 'document' && docForm && <DocumentModal document={docForm} setDocument={setDocForm} onClose={() => setModal(null)} onSave={saveDoc} onSaveDraft={() => saveDoc(null, true)} company={company} documents={documents} receipts={receipts} isExisting={documents.some((row) => row.id === docForm.id)} canEditPayment={profile.role === 'director'}/>}
     {modal === 'receipt' && receiptForm && <ReceiptModal receipt={receiptForm} setReceipt={setReceiptForm} documents={documents} receipts={receipts} baselines={company.numberBaselines} onClose={() => setModal(null)} onSave={saveReceiptForm} onSaveDraft={() => saveReceiptForm(null, true)} setMessage={setMessage}/>}
     {modal === 'settings' && (profile.role === 'director' ? <SettingsModal settings={settingsForm} setSettings={setSettingsForm} onClose={() => setModal(null)} onSave={saveCompanySettings}/> : <div className="toast">Hanya direktur yang dapat mengubah detail perusahaan.</div>)}
-    {pdfPreview && <div className="pdf-preview-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closePdfPreview() }}>
-      <section className="pdf-preview-modal" role="dialog" aria-modal="true" aria-label="Pratinjau PDF">
-        <header className="pdf-preview-head"><h2>Pratinjau PDF</h2><button type="button" className="icon-button" onClick={closePdfPreview} aria-label="Tutup pratinjau PDF"><Icon name="close"/></button></header>
-        <iframe className="pdf-preview-frame" src={pdfPreview.url} title="Pratinjau PDF" />
-      </section>
-    </div>}
     {message && <div className="toast" role="status"><span>{message}</span><button onClick={() => setMessage('')} aria-label="Tutup"><Icon name="close"/></button></div>}
   </div>
 }
