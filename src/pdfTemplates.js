@@ -88,7 +88,8 @@ const footerPageCss = (address, quotation = false) => {
     ? quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM
     : quotationPdfLayout.FOOTER_TEXT_BOTTOM_PADDING_MM
   const lineHeight = quotation ? `${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm` : 'normal'
-  return `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${boxHeightMm}mm; background: linear-gradient(to bottom, transparent ${transparentRatio}%, #1f4e79 ${transparentRatio}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${lineHeight}; text-align: center; padding: 0 5mm ${textBottomPaddingMm}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
+  const wordSpacing = quotation ? '1mm' : 'normal'
+  return `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${boxHeightMm}mm; background: linear-gradient(to bottom, transparent ${transparentRatio}%, #1f4e79 ${transparentRatio}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${lineHeight}; word-spacing: ${wordSpacing}; text-align: center; padding: 0 5mm ${textBottomPaddingMm}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 }
 const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress, quotation)}
   .company-rule { display: block; width: 100%; height: 1.1mm; position: relative; margin: 4mm 0 3mm; flex: 0 0 auto; }
