@@ -18,45 +18,36 @@ export function pdfPayloadHtml(payload) {
     : null
 }
 
-export async function measureQuotationSignaturePlacement(page) {
+export async function measureQuotationFlow(page) {
   return page.evaluate((layout) => {
-    const closing = document.querySelector('.quotation-document .closing')
-    const placement = document.querySelector('.quotation-document .quotation-signature-placement')
     const documentPage = document.querySelector('.quotation-document')
-    if (!closing || !placement || !documentPage) return { fits: true, measured: false }
+    if (!documentPage) return { measured: false, itemRows: [], summaryHeightPt: 0, signatureHeightPt: 0 }
 
     const pxToPt = 1 / layout.CSS_PIXELS_PER_PT
-    const documentTop = documentPage.getBoundingClientRect().top + window.scrollY
-    const closingBottomPx = closing.getBoundingClientRect().bottom + window.scrollY - documentTop
-    const placementRect = placement.getBoundingClientRect()
-    const placementTopPx = placementRect.top + window.scrollY - documentTop
-    const placementHeightPx = Math.max(placementRect.height, layout.SIGNATURE_BLOCK_HEIGHT_PT * layout.CSS_PIXELS_PER_PT)
-    const bodyTopPt = layout.PAGE_TOP_MARGIN_MM * layout.POINTS_PER_CM / 10
-    const pageContentHeightPt = layout.PAGE_CONTENT_HEIGHT_PT
-    const flowTopPt = placementTopPx * pxToPt
-    const pageOffsetPt = ((flowTopPt % pageContentHeightPt) + pageContentHeightPt) % pageContentHeightPt
-    const signatureTopOnPagePt = bodyTopPt + pageOffsetPt
-    const signatureHeightPt = placementHeightPx * pxToPt
-    const signatureBottomOnPagePt = signatureTopOnPagePt + signatureHeightPt
-    const closingBottomPt = closingBottomPx * pxToPt
+    const rows = Array.from(documentPage.querySelectorAll('.items tbody tr'))
+    const summaryGroup = documentPage.querySelector('.items .quotation-summary-group')
+    const signature = documentPage.querySelector('.quotation-signature-placement')
+    const closing = documentPage.querySelector('.closing')
+    const rectHeightPt = (element) => element ? element.getBoundingClientRect().height * pxToPt : 0
+    const closingToSignatureGapPt = closing && signature
+      ? (signature.getBoundingClientRect().top - closing.getBoundingClientRect().bottom) * pxToPt
+      : null
+
     return {
-      fits: signatureBottomOnPagePt <= layout.SIGNATURE_MAX_BOTTOM_PT,
       measured: true,
-      closingToSignatureGapPt: flowTopPt - closingBottomPt,
-      signatureHeightPt,
-      signatureTopOnPagePt,
-      signatureBottomOnPagePt,
-      pageIndex: Math.floor(flowTopPt / pageContentHeightPt),
+      itemRows: rows.map((row, index) => ({
+        index: index + 1,
+        heightPt: rectHeightPt(row),
+        fitsOnFreshPage: rectHeightPt(row) <= layout.PAGE_CONTENT_HEIGHT_PT,
+        isSummary: row.closest('.quotation-summary-group') !== null,
+      })),
+      summaryHeightPt: rectHeightPt(summaryGroup),
+      signatureHeightPt: Math.max(rectHeightPt(signature), layout.SIGNATURE_BLOCK_HEIGHT_PT),
+      signatureFitsOnFreshPage: Math.max(rectHeightPt(signature), layout.SIGNATURE_BLOCK_HEIGHT_PT) <= layout.PAGE_CONTENT_HEIGHT_PT,
+      closingToSignatureGapPt,
+      contentBottomPt: layout.CONTENT_BOTTOM_PT,
     }
   }, quotationPdfLayout)
-}
-
-export async function applyQuotationSignaturePagination(page) {
-  const measurement = await measureQuotationSignaturePlacement(page)
-  if (!measurement.fits) {
-    await page.evaluate(() => document.querySelector('.quotation-signature-placement')?.classList.add('signature-next-page'))
-  }
-  return measurement
 }
 
 export async function renderPdfPayload(payload, launchOptions) {
@@ -83,12 +74,15 @@ export async function renderPdfPayload(payload, launchOptions) {
 
     await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 15_000 })
     await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete), { timeout: 5_000 }).catch(() => {})
-    if (isQuotation) await applyQuotationSignaturePagination(page)
+    if (isQuotation) {
+      await page.emulateMediaType('print')
+      await measureQuotationFlow(page)
+    }
     return await page.pdf({
       format: 'A4',
       margin: {
         top: `${quotationPdfLayout.PAGE_TOP_MARGIN_MM}mm`, right: `${quotationPdfLayout.PAGE_SIDE_MARGIN_MM}mm`,
-        bottom: isQuotation ? `${quotationPdfLayout.PAGE_BOTTOM_MARGIN_MM}mm` : '20mm',
+        bottom: isQuotation ? `${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm` : '20mm',
         left: `${quotationPdfLayout.PAGE_SIDE_MARGIN_MM}mm`,
       },
       printBackground: true,

@@ -16,14 +16,19 @@ const PAGE_SIDE_MARGIN_MM = 15
 const CSS_PIXELS_PER_PT = 96 / 72
 const SIGNATURE_GAP_CM = 1.04
 const SIGNATURE_BLOCK_HEIGHT_PT = 127
-const FOOTER_TOP_PT = 809
 const FOOTER_GAP_CM = 1
 const FOOTER_BOX_HEIGHT_MM = 20
+const QUOTATION_FOOTER_BLUE_HEIGHT_RATIO = 0.78
+const DEFAULT_FOOTER_BLUE_HEIGHT_RATIO = 0.6
+const FOOTER_HEIGHT_PT = FOOTER_BOX_HEIGHT_MM * POINTS_PER_MM * QUOTATION_FOOTER_BLUE_HEIGHT_RATIO
+const FOOTER_TOP_PT = PAGE_HEIGHT_PT - FOOTER_HEIGHT_PT
 const SIGNATURE_GAP_PT = SIGNATURE_GAP_CM * POINTS_PER_CM
 const FOOTER_GAP_PT = FOOTER_GAP_CM * POINTS_PER_CM
-const SIGNATURE_MAX_BOTTOM_PT = FOOTER_TOP_PT - FOOTER_GAP_PT
-const PAGE_BOTTOM_MARGIN_MM = (PAGE_HEIGHT_PT - SIGNATURE_MAX_BOTTOM_PT) / POINTS_PER_MM
-const PAGE_CONTENT_HEIGHT_PT = PAGE_HEIGHT_PT - PAGE_TOP_MARGIN_MM * POINTS_PER_MM - PAGE_BOTTOM_MARGIN_MM * POINTS_PER_MM
+const CONTENT_BOTTOM_PT = FOOTER_TOP_PT - FOOTER_GAP_PT
+const CONTENT_BOTTOM_MARGIN_MM = (PAGE_HEIGHT_PT - CONTENT_BOTTOM_PT) / POINTS_PER_MM
+const PAGE_CONTENT_HEIGHT_PT = CONTENT_BOTTOM_PT - PAGE_TOP_MARGIN_MM * POINTS_PER_MM
+const PAGE_CONTENT_HEIGHT_MM = PAGE_CONTENT_HEIGHT_PT / POINTS_PER_MM
+const SIGNATURE_MAX_BOTTOM_PT = CONTENT_BOTTOM_PT
 export const quotationPdfLayout = Object.freeze({
   PAGE_WIDTH_PT: 595.92,
   PAGE_HEIGHT_PT,
@@ -32,8 +37,12 @@ export const quotationPdfLayout = Object.freeze({
   PAGE_TOP_MARGIN_MM,
   PAGE_SIDE_MARGIN_MM,
   CSS_PIXELS_PER_PT,
-  PAGE_BOTTOM_MARGIN_MM,
+  QUOTATION_FOOTER_BLUE_HEIGHT_RATIO,
+  FOOTER_HEIGHT_PT,
+  CONTENT_BOTTOM_PT,
+  CONTENT_BOTTOM_MARGIN_MM,
   PAGE_CONTENT_HEIGHT_PT,
+  PAGE_CONTENT_HEIGHT_MM,
   SIGNATURE_GAP_CM,
   SIGNATURE_GAP_PT,
   SIGNATURE_BLOCK_HEIGHT_PT,
@@ -44,14 +53,24 @@ export const quotationPdfLayout = Object.freeze({
   SIGNATURE_MAX_BOTTOM_PT,
 })
 const quotationPaginationCss = `<style>
-  @page { margin-bottom: ${quotationPdfLayout.PAGE_BOTTOM_MARGIN_MM}mm; }
-  .quotation-document { display: block; min-height: ${quotationPdfLayout.PAGE_HEIGHT_MM - quotationPdfLayout.PAGE_TOP_MARGIN_MM - quotationPdfLayout.PAGE_BOTTOM_MARGIN_MM}mm; padding-bottom: 0; }
+  @page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; }
+  .quotation-document { display: block; min-height: ${quotationPdfLayout.PAGE_CONTENT_HEIGHT_MM}mm; padding-bottom: 0; }
+  .quotation-document .items { break-inside: auto; page-break-inside: auto; }
+  .quotation-document .items tbody { break-inside: auto; page-break-inside: auto; }
+  .quotation-document .items tr { break-inside: avoid; page-break-inside: avoid; }
+  .quotation-document .items .quotation-summary-group { break-inside: avoid; page-break-inside: avoid; }
+  .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
+  .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
+  .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement .signatures { margin: 0; }
-  .quotation-signature-placement.signature-next-page { margin-top: 0; break-before: page; page-break-before: always; }
 </style>`
-const footerPageCss = (address) => `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent 40%, #1f4e79 40%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; text-align: center; padding: 0 5mm 1mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
-const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress)}
+const footerPageCss = (address, quotation = false) => {
+  const blueHeightRatio = quotation ? quotationPdfLayout.QUOTATION_FOOTER_BLUE_HEIGHT_RATIO : DEFAULT_FOOTER_BLUE_HEIGHT_RATIO
+  const transparentRatio = 100 - blueHeightRatio * 100
+  return `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${transparentRatio}%, #1f4e79 ${transparentRatio}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; text-align: center; padding: 0 5mm 1mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
+}
+const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress, quotation)}
   .company-rule { display: block; width: 100%; height: 1.1mm; position: relative; margin: 4mm 0 3mm; flex: 0 0 auto; }
   .company-rule span { display: block; position: absolute; left: 0; right: 0; border-top: 0.2mm solid #111; }
   .company-rule span:nth-child(1) { top: 0; }
@@ -107,7 +126,7 @@ function itemRows(document) {
     <td class="quantity">${qty(item.quantity)}</td><td class="unit">${h(item.unit)}</td>
     <td class="amount"><div class="money"><span>Rp</span><span class="number">${rupiah(item.price)}</span></div></td>
     <td class="amount"><div class="money"><span>Rp</span><span class="number">${rupiah(lineTotal(item))}</span></div></td>
-  </tr>`).join('')
+  </tr>`)
 }
 
 function quoteRows(document) {
@@ -120,22 +139,23 @@ function quoteRows(document) {
   const adjustments = Number(document.shippingFee || 0) > 0 || Number(document.discount || 0) > 0 || vat > 0 || vatRate > 0
   const quantity = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
   const money = (amount, bold = true) => `<div class="money${bold ? ' total-money' : ''}"><span>Rp</span><span class="number">${rupiah(amount)}</span></div>`
-  let rows = itemRows(document)
-  rows += `<tr><td colspan="3" class="summary-label">Jumlah</td><td class="summary-quantity">${qty(quantity)}</td><td class="summary-quantity">Item</td><td class="summary-label">Total</td><td class="amount">${money(subtotal)}</td></tr>`
-  if (Number(document.shippingFee || 0) > 0) rows += `<tr><td class="summary-spacer" colspan="5"></td><td class="total-label">Ongkir :</td><td class="amount">${money(document.shippingFee)}</td></tr>`
-  if (Number(document.discount || 0) > 0) rows += `<tr><td class="summary-spacer" colspan="5"></td><td class="total-label">Diskon :</td><td class="amount">${money(document.discount)}</td></tr>`
-  if (vat > 0) rows += `<tr><td class="summary-spacer" colspan="5"></td><td class="total-label">PPN${vatRate > 0 ? ` ${qty(vatRate)}%` : ''} :</td><td class="amount">${money(vat)}</td></tr>`
-  if (adjustments) rows += `<tr class="grand-total"><td class="summary-spacer" colspan="5"></td><td class="total-label">Grand Total :</td><td class="amount">${money(grandTotal)}</td></tr>`
+  const itemsRows = itemRows(document)
+  const finalItemRow = itemsRows.pop() || ''
+  let summaryRows = `<tr><td colspan="3" class="summary-label">Jumlah</td><td class="summary-quantity">${qty(quantity)}</td><td class="summary-quantity">Item</td><td class="summary-label">Total</td><td class="amount">${money(subtotal)}</td></tr>`
+  if (Number(document.shippingFee || 0) > 0) summaryRows += `<tr><td class="summary-spacer" colspan="5"></td><td class="total-label">Ongkir :</td><td class="amount">${money(document.shippingFee)}</td></tr>`
+  if (Number(document.discount || 0) > 0) summaryRows += `<tr><td class="summary-spacer" colspan="5"></td><td class="total-label">Diskon :</td><td class="amount">${money(document.discount)}</td></tr>`
+  if (vat > 0) summaryRows += `<tr><td class="summary-spacer" colspan="5"></td><td class="total-label">PPN${vatRate > 0 ? ` ${qty(vatRate)}%` : ''} :</td><td class="amount">${money(vat)}</td></tr>`
+  if (adjustments) summaryRows += `<tr class="grand-total"><td class="summary-spacer" colspan="5"></td><td class="total-label">Grand Total :</td><td class="amount">${money(grandTotal)}</td></tr>`
   const hasDownPayment = document.downPaymentAmount !== null && document.downPaymentAmount !== undefined && document.downPaymentAmount !== ''
   if (document.billingStage === 'dp' || hasDownPayment) {
     const dp = hasDownPayment
       ? Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount)))
       : Math.round(grandTotal * Number(document.billingPercentage || 0) / 100 * 100) / 100
     const label = hasDownPayment ? 'DP' : document.billingLabel || `DP ${qty(document.billingPercentage)}%`
-    rows += `<tr class="dp-billing"><td class="summary-spacer" colspan="5"></td><td class="total-label">${h(label)} :</td><td class="amount">${money(dp)}</td></tr>`
-    rows += `<tr class="sisa-billing"><td class="summary-spacer" colspan="5"></td><td class="total-label">Sisa Tagihan :</td><td class="amount">${money(Math.max(0, Math.round((grandTotal - dp) * 100) / 100))}</td></tr>`
+    summaryRows += `<tr class="dp-billing"><td class="summary-spacer" colspan="5"></td><td class="total-label">${h(label)} :</td><td class="amount">${money(dp)}</td></tr>`
+    summaryRows += `<tr class="sisa-billing"><td class="summary-spacer" colspan="5"></td><td class="total-label">Sisa Tagihan :</td><td class="amount">${money(Math.max(0, Math.round((grandTotal - dp) * 100) / 100))}</td></tr>`
   }
-  return rows
+  return `${itemsRows.length ? `<tbody>${itemsRows.join('')}</tbody>` : ''}<tbody class="quotation-summary-group">${finalItemRow}${summaryRows}</tbody>`
 }
 
 function invoiceRows(document) {
@@ -213,7 +233,7 @@ export function documentPdf(document, company, fileName = '') {
         <tr class="address-row"><td class="label">Alamat</td><td class="colon">:</td><td class="value" colspan="5">${h(document.address)}</td></tr>
       </table>
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:28%"><col style="width:15.5%"><col style="width:6%"><col style="width:6%"><col style="width:20%"><col style="width:20%"></colgroup>
-        <thead><tr><th>No</th><th>Nama Alat</th><th>Spesifikasi</th><th colspan="2">Quantity</th><th>Harga</th><th>Total</th></tr></thead><tbody>${quoteRows(document)}</tbody></table>
+        <thead><tr><th>No</th><th>Nama Alat</th><th>Spesifikasi</th><th colspan="2">Quantity</th><th>Harga</th><th>Total</th></tr></thead>${quoteRows(document)}</table>
       ${agreementTerms(document.workConditions, 'Kondisi Perjanjian Kerja :')}${agreementTerms(document.paymentTerms, 'Cara Pembayaran :')}
       <p class="closing">Demikian penawaran ini kami sampaikan. Atas kepercayaan dan kerjasamanya yang baik kami ucapkan terimakasih</p>
       <div class="quotation-signature-placement"><div class="signatures"><div class="signature"><div class="signature-title">Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-space"></div><div class="signatory-name">${h(company.signatory_name || company.name)}</div></div>
