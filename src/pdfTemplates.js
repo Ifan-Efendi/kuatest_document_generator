@@ -14,7 +14,7 @@ const PAGE_HEIGHT_MM = 297
 const PAGE_TOP_MARGIN_MM = 15
 const PAGE_SIDE_MARGIN_MM = 15
 const CSS_PIXELS_PER_PT = 96 / 72
-const SIGNATURE_GAP_CM = 1.04
+const SIGNATURE_GAP_CM = 0.54
 const SIGNATURE_BLOCK_HEIGHT_PT = 127
 const SIGNATURE_RENDER_TOLERANCE_CM = 0.5
 const SIGNATURE_RESERVED_HEIGHT_PT = SIGNATURE_BLOCK_HEIGHT_PT + SIGNATURE_RENDER_TOLERANCE_CM * POINTS_PER_CM
@@ -77,7 +77,7 @@ const quotationPaginationCss = `<style>
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; min-height: ${quotationPdfLayout.SIGNATURE_RESERVED_HEIGHT_PT}pt; break-inside: avoid; page-break-inside: avoid; }
-  .quotation-signature-placement .signatures { margin: 0; }
+  .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
 </style>`
 const footerPageCss = (address, quotation = false) => {
   const boxHeightMm = quotation ? quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM : quotationPdfLayout.FOOTER_BOX_HEIGHT_MM
