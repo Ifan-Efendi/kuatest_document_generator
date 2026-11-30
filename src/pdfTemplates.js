@@ -19,6 +19,7 @@ const SIGNATURE_BLOCK_HEIGHT_PT = 127
 const FOOTER_GAP_CM = 1
 const FOOTER_BOX_HEIGHT_MM = 20
 const FOOTER_TEXT_BOTTOM_PADDING_MM = 1
+const FOOTER_ADDRESS_LINE_HEIGHT_MM = 4
 const QUOTATION_FOOTER_BLUE_HEIGHT_RATIO = 0.78
 const DEFAULT_FOOTER_BLUE_HEIGHT_RATIO = 0.6
 const FOOTER_HEIGHT_PT = FOOTER_BOX_HEIGHT_MM * POINTS_PER_MM * QUOTATION_FOOTER_BLUE_HEIGHT_RATIO
@@ -29,7 +30,7 @@ const CONTENT_BOTTOM_PT = FOOTER_TOP_PT - FOOTER_GAP_PT
 const CONTENT_BOTTOM_MARGIN_MM = (PAGE_HEIGHT_PT - CONTENT_BOTTOM_PT) / POINTS_PER_MM
 const QUOTATION_FOOTER_BOX_HEIGHT_MM = CONTENT_BOTTOM_MARGIN_MM
 const QUOTATION_FOOTER_TRANSPARENT_RATIO = 100 - (FOOTER_HEIGHT_PT / (QUOTATION_FOOTER_BOX_HEIGHT_MM * POINTS_PER_MM)) * 100
-const QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM = FOOTER_TEXT_BOTTOM_PADDING_MM + CONTENT_BOTTOM_MARGIN_MM - FOOTER_BOX_HEIGHT_MM
+const QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM = (FOOTER_HEIGHT_PT / POINTS_PER_MM - 2 * FOOTER_ADDRESS_LINE_HEIGHT_MM) / 2
 const PAGE_CONTENT_HEIGHT_PT = CONTENT_BOTTOM_PT - PAGE_TOP_MARGIN_MM * POINTS_PER_MM
 const PAGE_CONTENT_HEIGHT_MM = PAGE_CONTENT_HEIGHT_PT / POINTS_PER_MM
 const SIGNATURE_MAX_BOTTOM_PT = CONTENT_BOTTOM_PT
@@ -58,6 +59,7 @@ export const quotationPdfLayout = Object.freeze({
   QUOTATION_FOOTER_TRANSPARENT_RATIO,
   QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM,
   FOOTER_TEXT_BOTTOM_PADDING_MM,
+  FOOTER_ADDRESS_LINE_HEIGHT_MM,
   SIGNATURE_MAX_BOTTOM_PT,
 })
 const quotationPaginationCss = `<style>
@@ -81,7 +83,8 @@ const footerPageCss = (address, quotation = false) => {
   const textBottomPaddingMm = quotation
     ? quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM
     : quotationPdfLayout.FOOTER_TEXT_BOTTOM_PADDING_MM
-  return `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${boxHeightMm}mm; background: linear-gradient(to bottom, transparent ${transparentRatio}%, #1f4e79 ${transparentRatio}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; text-align: center; padding: 0 5mm ${textBottomPaddingMm}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
+  const lineHeight = quotation ? `${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm` : 'normal'
+  return `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${boxHeightMm}mm; background: linear-gradient(to bottom, transparent ${transparentRatio}%, #1f4e79 ${transparentRatio}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${lineHeight}; text-align: center; padding: 0 5mm ${textBottomPaddingMm}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 }
 const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress, quotation)}
   .company-rule { display: block; width: 100%; height: 1.1mm; position: relative; margin: 4mm 0 3mm; flex: 0 0 auto; }
