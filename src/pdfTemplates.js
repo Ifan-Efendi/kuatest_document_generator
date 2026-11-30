@@ -7,8 +7,51 @@ const qty = (value) => Number(value || 0).toLocaleString('id-ID', { maximumFract
 const dateLong = (value) => value ? new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T12:00:00Z`)) : '-'
 const companyName = (value) => String(value || '').replace(/Megatama/gi, 'Mega Tama')
 const cssString = (value) => `"${Array.from(String(value ?? ''), (character) => /[\\"<>\r\n]/.test(character) ? `\\${character.codePointAt(0).toString(16)} ` : character).join('')}"`
-const footerPageCss = (address) => `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: 20mm; background: linear-gradient(to bottom, transparent 40%, #1f4e79 40%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; text-align: center; padding: 0 5mm 1mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
-const cssDocument = (css, footerAddress = null) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress)}
+const POINTS_PER_CM = 28.35
+const POINTS_PER_MM = POINTS_PER_CM / 10
+const PAGE_HEIGHT_PT = 841.92
+const PAGE_HEIGHT_MM = 297
+const PAGE_TOP_MARGIN_MM = 15
+const PAGE_SIDE_MARGIN_MM = 15
+const CSS_PIXELS_PER_PT = 96 / 72
+const SIGNATURE_GAP_CM = 1.04
+const SIGNATURE_BLOCK_HEIGHT_PT = 127
+const FOOTER_TOP_PT = 809
+const FOOTER_GAP_CM = 1
+const FOOTER_BOX_HEIGHT_MM = 20
+const SIGNATURE_GAP_PT = SIGNATURE_GAP_CM * POINTS_PER_CM
+const FOOTER_GAP_PT = FOOTER_GAP_CM * POINTS_PER_CM
+const SIGNATURE_MAX_BOTTOM_PT = FOOTER_TOP_PT - FOOTER_GAP_PT
+const PAGE_BOTTOM_MARGIN_MM = (PAGE_HEIGHT_PT - SIGNATURE_MAX_BOTTOM_PT) / POINTS_PER_MM
+const PAGE_CONTENT_HEIGHT_PT = PAGE_HEIGHT_PT - PAGE_TOP_MARGIN_MM * POINTS_PER_MM - PAGE_BOTTOM_MARGIN_MM * POINTS_PER_MM
+export const quotationPdfLayout = Object.freeze({
+  PAGE_WIDTH_PT: 595.92,
+  PAGE_HEIGHT_PT,
+  PAGE_HEIGHT_MM,
+  POINTS_PER_CM,
+  PAGE_TOP_MARGIN_MM,
+  PAGE_SIDE_MARGIN_MM,
+  CSS_PIXELS_PER_PT,
+  PAGE_BOTTOM_MARGIN_MM,
+  PAGE_CONTENT_HEIGHT_PT,
+  SIGNATURE_GAP_CM,
+  SIGNATURE_GAP_PT,
+  SIGNATURE_BLOCK_HEIGHT_PT,
+  FOOTER_TOP_PT,
+  FOOTER_GAP_CM,
+  FOOTER_GAP_PT,
+  FOOTER_BOX_HEIGHT_MM,
+  SIGNATURE_MAX_BOTTOM_PT,
+})
+const quotationPaginationCss = `<style>
+  @page { margin-bottom: ${quotationPdfLayout.PAGE_BOTTOM_MARGIN_MM}mm; }
+  .quotation-document { display: block; min-height: ${quotationPdfLayout.PAGE_HEIGHT_MM - quotationPdfLayout.PAGE_TOP_MARGIN_MM - quotationPdfLayout.PAGE_BOTTOM_MARGIN_MM}mm; padding-bottom: 0; }
+  .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
+  .quotation-signature-placement .signatures { margin: 0; }
+  .quotation-signature-placement.signature-next-page { margin-top: 0; break-before: page; page-break-before: always; }
+</style>`
+const footerPageCss = (address) => `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent 40%, #1f4e79 40%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; text-align: center; padding: 0 5mm 1mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
+const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .company-rule { display: block; width: 100%; height: 1.1mm; position: relative; margin: 4mm 0 3mm; flex: 0 0 auto; }
   .company-rule span { display: block; position: absolute; left: 0; right: 0; border-top: 0.2mm solid #111; }
   .company-rule span:nth-child(1) { top: 0; }
@@ -28,7 +71,7 @@ const cssDocument = (css, footerAddress = null) => `<style>${css}${footerAddress
   .invoice-info .address .value { width: auto; }
   .recipient .colon { width: 1%; }
   .recipient .value { padding-left: .5mm; padding-right: 1mm; }
-</style>`
+</style>${quotation ? quotationPaginationCss : ''}`
 const lineTotal = (item) => Number(item.total ?? Number(item.quantity || 0) * Number(item.price || 0))
 const itemSubtotal = (items) => items.reduce((sum, item) => sum + lineTotal(item), 0)
 
@@ -161,7 +204,7 @@ export function documentPdf(document, company, fileName = '') {
       ${invoiceTerms}
       <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
       </section>${equipmentPages(document)}`
-    : `<section class="document-page${hasAdjustments ? ' has-adjustments' : ''}">${header(company, company.logo)}
+    : `<section class="document-page quotation-document${hasAdjustments ? ' has-adjustments' : ''}">${header(company, company.logo)}
       <h1>QUOTATION</h1>
       <table class="recipient"><colgroup><col style="width:14%"><col style="width:1%"><col style="width:31%"><col style="width:2%"><col style="width:10%"><col style="width:1%"><col style="width:41%"></colgroup>
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="label right-label">Email</td><td class="colon right-colon">:</td><td class="value right-value">${h(document.email)}</td></tr>
@@ -173,12 +216,12 @@ export function documentPdf(document, company, fileName = '') {
         <thead><tr><th>No</th><th>Nama Alat</th><th>Spesifikasi</th><th colspan="2">Quantity</th><th>Harga</th><th>Total</th></tr></thead><tbody>${quoteRows(document)}</tbody></table>
       ${agreementTerms(document.workConditions, 'Kondisi Perjanjian Kerja :')}${agreementTerms(document.paymentTerms, 'Cara Pembayaran :')}
       <p class="closing">Demikian penawaran ini kami sampaikan. Atas kepercayaan dan kerjasamanya yang baik kami ucapkan terimakasih</p>
-      <div class="signatures"><div class="signature"><div class="signature-title">Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-space"></div><div class="signatory-name">${h(company.signatory_name || company.name)}</div></div>
-      <div class="signature"><div class="signature-title">Konfirmasi Persetujuan Customer</div><div class="customer-sign-space"></div><div class="customer-signatory-line">(..................................)</div><div class="signature-note">Note : Mohon ditanda tangan, stempel / Email jika disetujui atau kirim PO.</div></div></div>
+      <div class="quotation-signature-placement"><div class="signatures"><div class="signature"><div class="signature-title">Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-space"></div><div class="signatory-name">${h(company.signatory_name || company.name)}</div></div>
+      <div class="signature"><div class="signature-title">Konfirmasi Persetujuan Customer</div><div class="customer-sign-space"></div><div class="customer-signatory-line">(..................................)</div><div class="signature-note">Note : Mohon ditanda tangan, stempel / Email jika disetujui atau kirim PO.</div></div></div></div>
       </section>${equipmentPages(document)}`
 
   const pdfTitle = fileName || `${document.number}.pdf`
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8">${cssDocument(invoice ? invoiceCss : quotationCss, company.address)}<title>${h(pdfTitle)}</title></head><body>${body}</body></html>`
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8">${cssDocument(invoice ? invoiceCss : quotationCss, company.address, !invoice)}<title>${h(pdfTitle)}</title></head><body>${body}</body></html>`
 }
 
 const words = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas']
