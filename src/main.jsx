@@ -10,10 +10,10 @@ import {
   previewPdf,
 } from './pdfTemplates'
 import {
-  areLightweightViewsAvailable,
   deleteRecord,
   getDocuments,
   getDocumentDetails,
+  getDocumentWithAssets,
   getDocumentSummary,
   getReceipts,
   getReceiptSummary,
@@ -103,22 +103,22 @@ const pdfFileName = (type, number, companyName) => {
   return `${title} ${safeFilePart(sequence, 'TANPA-NOMOR')} - ${safeFilePart(companyName, 'TANPA-NAMA')}.pdf`
 }
 
-const workspaceCachePrefix = 'kuatest:workspace:v3:'
-const legacyWorkspaceCachePrefix = 'kuatest:workspace:v2:'
+const workspaceCachePrefix = 'kuatest:workspace:v4:'
 const workspaceCacheTtl = 5 * 60 * 1000
 const workspaceCacheKey = (profile) => `${workspaceCachePrefix}${encodeURIComponent(profile.user_id)}:${encodeURIComponent(profile.company_id)}`
-const legacyWorkspaceCacheKey = (profile) => `${legacyWorkspaceCachePrefix}${encodeURIComponent(profile.user_id)}:${encodeURIComponent(profile.company_id)}`
 const workspaceCacheDatabase = 'kuatest-browser-cache'
 const workspaceCacheStore = 'workspaces'
 let workspaceCacheDatabasePromise
-const cacheRecord = (record, includeImages = true) => ({
-  ...record,
-  items: (record.items || []).map((item) => {
-    if (includeImages) return { ...item }
-    const { image, ...itemWithoutImage } = item
-    return itemWithoutImage
-  }),
-})
+const cacheRecord = (record) => {
+  const withoutAssets = (value) => {
+    if (Array.isArray(value)) return value.map(withoutAssets)
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !['image', 'imageData', 'photo', 'photoData', 'logo', 'signatureStamp'].includes(key))
+      .map(([key, child]) => [key, withoutAssets(child)]))
+  }
+  return withoutAssets(record)
+}
 const validCachedRecords = (records, documents = false) => records.every((record) =>
   record && typeof record === 'object' && typeof record.id === 'string' && typeof record.number === 'string' &&
   (!documents || ['quotation', 'invoice'].includes(record.type)) &&
@@ -153,7 +153,7 @@ function runWorkspaceCacheRequest(mode, operation) {
 }
 function validateWorkspaceCache(cache, profile) {
   const age = Date.now() - Number(cache?.savedAt)
-  if (cache?.version !== 3 || cache.userId !== profile.user_id || cache.companyId !== profile.company_id || !Number.isFinite(age) || age < 0 || !Array.isArray(cache.documents) || !Array.isArray(cache.receipts) || !validCachedRecords(cache.documents, true) || !validCachedRecords(cache.receipts)) return null
+  if (cache?.version !== 4 || cache.userId !== profile.user_id || cache.companyId !== profile.company_id || !Number.isFinite(age) || age < 0 || !Array.isArray(cache.documents) || !Array.isArray(cache.receipts) || !validCachedRecords(cache.documents, true) || !validCachedRecords(cache.receipts)) return null
   return { ...cache, stale: age > workspaceCacheTtl }
 }
 async function readWorkspaceCache(profile) {
@@ -163,33 +163,21 @@ async function readWorkspaceCache(profile) {
     const valid = validateWorkspaceCache(stored, profile)
     if (valid) return valid
     if (stored) await runWorkspaceCacheRequest('readwrite', (store) => store.delete(key))
-  } catch { /* continue with migration from the previous browser cache */ }
-
-  try {
-    const oldKey = legacyWorkspaceCacheKey(profile)
-    const legacy = sessionStorage.getItem(oldKey)
-    if (!legacy) return null
-    const parsed = JSON.parse(legacy)
-    const migrated = validateWorkspaceCache({ ...parsed, version: 3 }, profile)
-    if (!migrated) return null
-    const { stale, ...cacheToStore } = migrated
-    await runWorkspaceCacheRequest('readwrite', (store) => store.put({ ...cacheToStore, key }))
-    sessionStorage.removeItem(oldKey)
-    return migrated
-  } catch { return null }
+  } catch { /* remote data remains authoritative */ }
+  return null
 }
 async function writeWorkspaceCache(profile, documents, receipts) {
   if (!profile?.user_id || !profile?.company_id) return
   const key = workspaceCacheKey(profile)
-  const createCache = (includeImages) => ({
-    key, version: 3, userId: profile.user_id, companyId: profile.company_id, savedAt: Date.now(),
-    documents: documents.map((record) => cacheRecord(record, includeImages)),
-    receipts: receipts.map((record) => cacheRecord(record, includeImages)),
+  const createCache = () => ({
+    key, version: 4, userId: profile.user_id, companyId: profile.company_id, savedAt: Date.now(),
+    documents: documents.map(cacheRecord),
+    receipts: receipts.map(cacheRecord),
   })
   try {
-    await runWorkspaceCacheRequest('readwrite', (store) => store.put(createCache(true)))
+    await runWorkspaceCacheRequest('readwrite', (store) => store.put(createCache()))
   } catch {
-    try { await runWorkspaceCacheRequest('readwrite', (store) => store.put(createCache(false))) } catch { /* remote data remains authoritative */ }
+    try { await runWorkspaceCacheRequest('readwrite', (store) => store.put(createCache())) } catch { /* remote data remains authoritative */ }
   }
 }
 async function clearWorkspaceCaches(keepKey = null) {
@@ -211,7 +199,7 @@ async function clearWorkspaceCaches(keepKey = null) {
   try {
     for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
       const key = sessionStorage.key(index)
-      if ((key?.startsWith(workspaceCachePrefix) || key?.startsWith(legacyWorkspaceCachePrefix) || key?.startsWith('kuatest:workspace:v1:')) && key !== keepKey) sessionStorage.removeItem(key)
+      if (key?.startsWith('kuatest:workspace:') && key !== keepKey) sessionStorage.removeItem(key)
     }
   } catch { /* session storage can be unavailable */ }
 }
@@ -223,7 +211,11 @@ async function embedAsset(value) {
     const response = await fetch(value)
     try {
       const assetUrl = new URL(value, window.location.href)
-      if (assetUrl.origin === new URL(import.meta.env.VITE_SUPABASE_URL).origin) trackSupabaseHttp(assetUrl.pathname, response)
+      if (assetUrl.origin === new URL(import.meta.env.VITE_SUPABASE_URL).origin) {
+        if (new URLSearchParams(window.location.search).get('supabaseAudit') === '1') {
+          void response.clone().arrayBuffer().then((bytes) => trackSupabaseHttp(assetUrl.pathname, response, bytes.byteLength)).catch(() => trackSupabaseHttp(assetUrl.pathname, response))
+        }
+      }
     } catch { /* the asset may be a relative URL */ }
     if (!response.ok) return value
     const blob = await response.blob()
@@ -235,10 +227,26 @@ async function embedAsset(value) {
     })
   })()
   embeddedAssetCache.set(value, request)
-  while (embeddedAssetCache.size > 10) embeddedAssetCache.delete(embeddedAssetCache.keys().next().value)
+  while (embeddedAssetCache.size > 100) embeddedAssetCache.delete(embeddedAssetCache.keys().next().value)
   try { return await request } catch {
     embeddedAssetCache.delete(value)
     return value
+  }
+}
+
+async function embedDocumentAssets(document) {
+  const fullDocument = await getDocumentWithAssets(document.id)
+  return {
+    ...fullDocument,
+    items: await Promise.all((fullDocument.items || []).map(async (item) => ({ ...item, image: await embedAsset(item.image) }))),
+  }
+}
+
+async function preparePdfCompany(company) {
+  return {
+    ...company,
+    logo: await embedAsset(company.logo),
+    signatureStamp: await embedAsset(company.signatureStamp),
   }
 }
 
@@ -421,7 +429,6 @@ function App() {
   const [recordsStatus, setRecordsStatus] = useState('loading')
   const [recordsError, setRecordsError] = useState('')
   const [realtimeStatus, setRealtimeStatus] = useState('connecting')
-  const [lightweightSync, setLightweightSync] = useState(null)
   const [message, setMessage] = useState('')
   const sessionLoadRef = useRef(0)
   const refreshSequenceRef = useRef(0)
@@ -498,7 +505,6 @@ function App() {
       .map((result) => result.reason?.message || 'Data dokumen gagal dimuat.')
     if (dataErrors.length) throw new Error(dataErrors.join(' '))
     lastRemoteSyncAtRef.current = Date.now()
-    setLightweightSync(areLightweightViewsAvailable())
     setRecordsError('')
     setRecordsStatus('ready')
     synchronizedWorkspaceRef.current = { user_id: workspaceAtStart.user_id, company_id: workspaceAtStart.company_id }
@@ -650,7 +656,7 @@ function App() {
 
   useEffect(() => {
     const companyId = profile?.company_id
-    if (!supabaseConfigured || !user?.id || !ready || !companyId || lightweightSync === null) return
+    if (!supabaseConfigured || !user?.id || !ready || !companyId) return
 
     let active = true
     setRealtimeStatus('connecting')
@@ -677,21 +683,6 @@ function App() {
         realtimeCatchupRequiredRef.current = true
       }
     }
-    const applyLegacyChange = (setRows, change) => {
-      trackSupabaseRealtimeEvent(`${change.table || 'record'}:${change.eventType || 'change'}`, change)
-      if (change.eventType === 'DELETE') {
-        const deletedId = change.old?.id
-        if (deletedId) setRows(rows => rows.filter(row => row.id !== deletedId))
-        return
-      }
-      const record = change.new?.payload
-      if (!record?.id) return
-      setRows(rows => {
-        const exists = rows.some(row => row.id === record.id)
-        const next = exists ? rows.map(row => row.id === record.id ? record : row) : [...rows, record]
-        return next.sort((a, b) => String(b.date).localeCompare(String(a.date)))
-      })
-    }
     const applyCompanySettings = (settingsEventId, settings) => {
       if (!active || settingsEventId !== settingsRefreshRef.current) return
       const mergedSettings = {
@@ -703,8 +694,8 @@ function App() {
       setCompany(mergedSettings)
       if (modalRef.current !== 'settings') setSettingsForm(mergedSettings)
     }
-    const channel = supabase.channel(`company-documents-${companyId}`, { config: { private: lightweightSync } })
-    if (lightweightSync) channel.on('broadcast', { event: 'workspace-change' }, ({ payload }) => {
+    const channel = supabase.channel(`company-documents-${companyId}`, { config: { private: true } })
+    channel.on('broadcast', { event: 'workspace-change' }, ({ payload }) => {
         if (!active) return
         trackSupabaseRealtimeEvent(payload?.table || 'unknown', payload)
         if (payload?.company_id !== companyId) return
@@ -720,17 +711,6 @@ function App() {
         const settingsEventId = ++settingsRefreshRef.current
         void getSettings().then((settings) => applyCompanySettings(settingsEventId, settings)).catch((error) => console.error('Gagal menyinkronkan identitas perusahaan.', error))
       })
-    else {
-      channel
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'documents', filter: `company_id=eq.${companyId}` }, (change) => { if (active) applyLegacyChange(setDocuments, change) })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'receipts', filter: `company_id=eq.${companyId}` }, (change) => { if (active) applyLegacyChange(setReceipts, change) })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings', filter: `company_id=eq.${companyId}` }, (change) => {
-          if (!active) return
-          const settingsEventId = ++settingsRefreshRef.current
-          if (change.new?.payload) applyCompanySettings(settingsEventId, change.new.payload)
-          else void getSettings().then((settings) => applyCompanySettings(settingsEventId, settings)).catch((error) => console.error('Gagal menyinkronkan identitas perusahaan.', error))
-        })
-    }
     channel.subscribe((status, error) => {
         if (!active) return
         if (status === 'SUBSCRIBED') {
@@ -750,7 +730,7 @@ function App() {
       })
 
     const syncWhenVisible = () => {
-      const syncIsStale = Date.now() - lastRemoteSyncAtRef.current > 30_000
+      const syncIsStale = Date.now() - lastRemoteSyncAtRef.current > 5 * 60_000
       if (active && document.visibilityState === 'visible' && (syncIsStale || realtimeCatchupRequiredRef.current)) {
         realtimeCatchupRequiredRef.current = false
         void refresh().catch((error) => {
@@ -767,7 +747,7 @@ function App() {
       document.removeEventListener('visibilitychange', syncWhenVisible)
       void supabase.removeChannel(channel)
     }
-  }, [lightweightSync, profile?.company_id, ready, user?.id])
+  }, [profile?.company_id, ready, user?.id])
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -934,7 +914,8 @@ function App() {
     })
     setModal(null)
     setMessage(`Menyimpan ${labels[form.type].toLowerCase()}...`)
-    saveDocument(form).then(() => {
+    saveDocument(form).then((savedDocument) => {
+      setDocuments((rows) => rows.map((row) => row.id === savedDocument.id ? savedDocument : row))
       setMessage(asDraft ? `${labels[form.type]} disimpan sebagai draft.` : `${labels[form.type]} tersimpan.`)
     }).catch((error) => {
       setDocuments((rows) => previous
@@ -1069,7 +1050,7 @@ function App() {
   const editDocument = async (document) => {
     setMessage('')
     try {
-    const fullDocument = await getDocumentDetails(document.id)
+    const fullDocument = await getDocumentWithAssets(document.id)
     const defaultPhone = '+62 895-3445-73716'
     const autoNumber = fullDocument.autoNumber || (!fullDocument.number ? numberFor(fullDocument.type, fullDocument.date, documents, receipts, company.numberBaselines) : '')
     const items = normalizeDocumentItems(fullDocument.items ?? fullDocument.lineItems ?? fullDocument.products, fullDocument.id)
@@ -1148,20 +1129,21 @@ function App() {
   }
 
   const openDocumentPdf = async (document) => {
-    document = await getDocumentDetails(document.id)
-    const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
+    document = await embedDocumentAssets(document)
+    const pdfCompany = await preparePdfCompany(company)
     const fileName = pdfFileName(document.type, document.number, document.companyName)
     await downloadPdf({ kind: 'document', document, company: pdfCompany }, fileName)
   }
   const previewDocumentPdf = async (document) => {
-    document = await getDocumentDetails(document.id)
-    const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
+    document = await embedDocumentAssets(document)
+    const pdfCompany = await preparePdfCompany(company)
     return previewPdf({ kind: 'document', document, company: pdfCompany }, pdfFileName(document.type, document.number, document.companyName))
   }
   const openReceiptPdf = async (receipt) => {
-    const invoice = findReceiptInvoice(receipt)
+    let invoice = findReceiptInvoice(receipt)
     if (!invoice) throw new Error('Invoice untuk kuitansi ini tidak ditemukan di penyimpanan lokal.')
-    const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
+    if (invoice.id) invoice = await embedDocumentAssets(invoice)
+    const pdfCompany = await preparePdfCompany(company)
     const fileName = pdfFileName('receipt', receipt.number, receipt.receivedFrom || invoice.companyName)
     await downloadPdf({ kind: 'receipt', receipt, invoice, company: pdfCompany }, fileName)
   }
@@ -1232,9 +1214,10 @@ function App() {
     }
   }
   const previewReceiptPdf = async (receipt) => {
-    const invoice = findReceiptInvoice(receipt)
+    let invoice = findReceiptInvoice(receipt)
     if (!invoice) throw new Error('Invoice untuk kuitansi ini tidak ditemukan di penyimpanan lokal.')
-    const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
+    if (invoice.id) invoice = await embedDocumentAssets(invoice)
+    const pdfCompany = await preparePdfCompany(company)
     return previewPdf({ kind: 'receipt', receipt, invoice, company: pdfCompany }, pdfFileName('receipt', receipt.number, receipt.receivedFrom || invoice.companyName))
   }
 
@@ -1242,7 +1225,7 @@ function App() {
     const existing = documents.some((row) => row.type === 'invoice' && row.quotationId === quotation.id)
     if (existing && !window.confirm('Penawaran ini sudah memiliki invoice. Buat invoice baru juga?')) return
     try {
-      startDocument('invoice', await getDocumentDetails(quotation.id))
+      startDocument('invoice', await getDocumentWithAssets(quotation.id))
     } catch (error) {
       setMessage(error.message || 'Data penawaran gagal dibuka. Coba lagi.')
     }

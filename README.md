@@ -30,3 +30,11 @@ Documents are stored in Supabase and shared across signed-in devices. Directors 
 ## PDF output
 
 Quotation, invoice, and receipt PDFs are rendered through Chromium with A4 pages and 15 mm margins. Local development uses installed Google Chrome; set `PUPPETEER_EXECUTABLE_PATH` to choose another browser. Company logo and identity fields can be changed in the settings.
+
+## Supabase image assets and egress audit
+
+Product photos, the company logo, and the signature stamp are stored in the private `company-assets` Storage bucket. Document JSON stores only Storage references. Before deploying code that uploads assets, run `supabase/migrations/20261203_private_company_assets.sql` in the target project's SQL Editor. Keep `20261203_lightweight_document_sync.sql` applied as well; document lists and Realtime use its image-free summaries and small change broadcasts.
+
+For rows imported with base64 images, create an ignored `.env.migration.local` in this directory with `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_MIGRATION_EMAIL`, `SUPABASE_MIGRATION_PASSWORD`, and `SUPABASE_COMPANY_ID`. Use the director account. After the CSV import finishes and the Storage migration above is applied, run `node migrate-legacy-assets.mjs`. The script uses the publishable key and director RLS, uploads idempotently, updates only image values, and never deletes documents.
+
+To inspect live Supabase traffic, append `?supabaseAudit=1` to the app URL and filter DevTools Console for `[Supabase audit]`. It logs named query call counts, row counts, estimated JSON bytes, and measured response sizes for Supabase HTTP requests. The audit is off by default.
