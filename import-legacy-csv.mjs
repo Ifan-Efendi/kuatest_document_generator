@@ -12,12 +12,34 @@ const password = process.env.SUPABASE_MIGRATION_PASSWORD
 const companyId = process.env.SUPABASE_COMPANY_ID
 const bucket = 'company-assets'
 const inputDirectory = resolve(process.cwd(), '..', 'supabase-import-ready')
+const documents = await loadCsv('documents_rows.csv')
+const receipts = await loadCsv('receipts_rows.csv')
+const settingsRows = await loadCsv('company_settings_rows.csv')
+
+function validateRows(rows, requiredColumns, table) {
+  for (const [index, row] of rows.entries()) {
+    for (const column of requiredColumns) {
+      if (!(column in row)) throw new Error(`${table}.csv tidak memiliki kolom ${column}.`)
+    }
+    if (!row.payload) throw new Error(`${table}.csv baris ${index + 1}: payload kosong.`)
+    try { JSON.parse(row.payload) } catch { throw new Error(`${table}.csv baris ${index + 1}: payload JSON tidak valid.`) }
+  }
+}
+
+validateRows(documents, ['id', 'company_id', 'document_type', 'document_number', 'payload'], 'documents')
+validateRows(receipts, ['id', 'company_id', 'document_number', 'invoice_id', 'payload'], 'receipts')
+validateRows(settingsRows, ['company_id', 'payload'], 'company_settings')
+const documentIds = new Set(documents.map((row) => row.id))
+for (const [index, row] of receipts.entries()) {
+  if (row.invoice_id && !documentIds.has(row.invoice_id)) throw new Error(`receipts.csv baris ${index + 1}: invoice_id tidak ditemukan di documents.csv.`)
+}
 
 if (![url, publishableKey, email, password, companyId].every(Boolean)) {
   throw new Error('Lengkapi VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, SUPABASE_MIGRATION_EMAIL, SUPABASE_MIGRATION_PASSWORD, dan SUPABASE_COMPANY_ID di .env.migration.local.')
 }
 
 function parseCsv(source) {
+  source = source.replace(/^\uFEFF/, '')
   const rows = []
   let row = []
   let field = ''
@@ -40,8 +62,13 @@ function parseCsv(source) {
   }
   if (quoted) throw new Error('CSV berakhir di tengah nilai yang diapit tanda kutip.')
   if (field.length || row.length) { row.push(field); rows.push(row) }
-  const headers = rows.shift()?.map((name, index) => (index === 0 ? name.replace(/^\uFEFF/, '') : name)) || []
+  const headers = rows.shift() || []
   return rows.map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ''])))
+}
+
+async function loadCsv(filename) {
+  const text = await readFile(resolve(inputDirectory, filename), 'utf8')
+  return parseCsv(text)
 }
 
 const mimeExtensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }
@@ -102,11 +129,6 @@ async function transformAssets(value, path) {
   return result
 }
 
-async function loadCsv(filename) {
-  const text = await readFile(resolve(inputDirectory, filename), 'utf8')
-  return parseCsv(text)
-}
-
 async function upsertTable(table, rows, convert) {
   for (let index = 0; index < rows.length; index += 1) {
     const record = await convert(rows[index])
@@ -118,7 +140,6 @@ async function upsertTable(table, rows, convert) {
 }
 
 try {
-  const documents = await loadCsv('documents_rows.csv')
   await upsertTable('documents', documents, async (row) => {
     const payload = await transformAssets(JSON.parse(row.payload), `documents/${row.id}`)
     return {
@@ -131,7 +152,6 @@ try {
     }
   })
 
-  const receipts = await loadCsv('receipts_rows.csv')
   await upsertTable('receipts', receipts, async (row) => ({
     id: row.id,
     company_id: companyId,
@@ -141,7 +161,6 @@ try {
     updated_by: userId,
   }))
 
-  const settingsRows = await loadCsv('company_settings_rows.csv')
   for (const row of settingsRows) {
     const payload = await transformAssets(JSON.parse(row.payload), 'company_settings')
     const { error } = await supabase.from('company_settings').upsert({
