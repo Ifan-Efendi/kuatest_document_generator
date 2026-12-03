@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
+try { process.loadEnvFile('.env') } catch { /* values can be supplied by the shell instead */ }
 try { process.loadEnvFile('.env.migration.local') } catch { /* values can be supplied by the shell instead */ }
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL
