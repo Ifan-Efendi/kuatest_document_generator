@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { loadProfile, supabase, supabaseConfigured } from './supabase'
+import { setSupabaseMetricsPage, trackSupabaseHttp, trackSupabaseRealtimeEvent } from './supabaseMetrics'
 import { createRoot } from 'react-dom/client'
 import {
   amountInWords,
@@ -9,9 +10,14 @@ import {
   previewPdf,
 } from './pdfTemplates'
 import {
+  areLightweightViewsAvailable,
   deleteRecord,
   getDocuments,
+  getDocumentDetails,
+  getDocumentSummary,
   getReceipts,
+  getReceiptSummary,
+  invalidateRecordDetails,
   getSettings,
   saveDocument,
   saveReceipt,
@@ -209,17 +215,31 @@ async function clearWorkspaceCaches(keepKey = null) {
     }
   } catch { /* session storage can be unavailable */ }
 }
+const embeddedAssetCache = new Map()
 async function embedAsset(value) {
   if (!value || String(value).startsWith('data:')) return value
-  const response = await fetch(value)
-  if (!response.ok) return value
-  const blob = await response.blob()
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = () => resolve(value)
-    reader.readAsDataURL(blob)
-  })
+  if (embeddedAssetCache.has(value)) return embeddedAssetCache.get(value)
+  const request = (async () => {
+    const response = await fetch(value)
+    try {
+      const assetUrl = new URL(value, window.location.href)
+      if (assetUrl.origin === new URL(import.meta.env.VITE_SUPABASE_URL).origin) trackSupabaseHttp(assetUrl.pathname, response)
+    } catch { /* the asset may be a relative URL */ }
+    if (!response.ok) return value
+    const blob = await response.blob()
+    return new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => resolve(value)
+      reader.readAsDataURL(blob)
+    })
+  })()
+  embeddedAssetCache.set(value, request)
+  while (embeddedAssetCache.size > 10) embeddedAssetCache.delete(embeddedAssetCache.keys().next().value)
+  try { return await request } catch {
+    embeddedAssetCache.delete(value)
+    return value
+  }
 }
 
 function blobToDataUrl(blob) {
@@ -401,10 +421,13 @@ function App() {
   const [recordsStatus, setRecordsStatus] = useState('loading')
   const [recordsError, setRecordsError] = useState('')
   const [realtimeStatus, setRealtimeStatus] = useState('connecting')
+  const [lightweightSync, setLightweightSync] = useState(null)
   const [message, setMessage] = useState('')
   const sessionLoadRef = useRef(0)
   const refreshSequenceRef = useRef(0)
   const refreshInFlightRef = useRef(null)
+  const lastRemoteSyncAtRef = useRef(0)
+  const realtimeCatchupRequiredRef = useRef(false)
   const synchronizedWorkspaceRef = useRef(null)
   const settingsRefreshRef = useRef(0)
   const activeWorkspaceRef = useRef(null)
@@ -418,6 +441,8 @@ function App() {
   const deletingRecords = useRef(new Set())
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef(null)
+
+  useEffect(() => { setSupabaseMetricsPage(page) }, [page])
 
   useEffect(() => {
     if (!message || readyPdf) return
@@ -433,7 +458,7 @@ function App() {
     if (recordsStatus !== 'ready' || !profile?.user_id || !profile?.company_id) return
     writeWorkspaceCache(profile, documents, receipts)
   }, [recordsStatus, profile?.user_id, profile?.company_id, documents, receipts])
-  const refresh = async (canPersistTagline = false, bypassDeduplication = false) => {
+  const refresh = async (canPersistTagline = false, bypassDeduplication = false, includeSettings = false) => {
     const workspaceAtStart = activeWorkspaceRef.current
     if (!bypassDeduplication && workspaceAtStart) {
       const existingRefresh = refreshInFlightRef.current
@@ -441,7 +466,7 @@ function App() {
         return existingRefresh.promise
       }
 
-      const promise = refresh(canPersistTagline, true)
+      const promise = refresh(canPersistTagline, true, includeSettings)
       const refreshFlight = { user_id: workspaceAtStart.user_id, company_id: workspaceAtStart.company_id, promise }
       refreshInFlightRef.current = refreshFlight
       try {
@@ -452,10 +477,10 @@ function App() {
     }
     const refreshId = ++refreshSequenceRef.current
     const settingsRefreshId = ++settingsRefreshRef.current
-    const settingsPromise = getSettings().then(
+    const settingsPromise = includeSettings ? getSettings().then(
       (value) => ({ value }),
       (error) => ({ error }),
-    )
+    ) : null
     const [documentsResult, receiptsResult] = await Promise.allSettled([
       getDocuments(), getReceipts(),
     ])
@@ -472,13 +497,15 @@ function App() {
       .filter((result) => result.status === 'rejected')
       .map((result) => result.reason?.message || 'Data dokumen gagal dimuat.')
     if (dataErrors.length) throw new Error(dataErrors.join(' '))
+    lastRemoteSyncAtRef.current = Date.now()
+    setLightweightSync(areLightweightViewsAvailable())
     setRecordsError('')
     setRecordsStatus('ready')
     synchronizedWorkspaceRef.current = { user_id: workspaceAtStart.user_id, company_id: workspaceAtStart.company_id }
 
     // Company settings update independently so a slow settings request cannot
     // keep document rows, totals, and actions in the loading state.
-    void settingsPromise.then(async (settingsResult) => {
+    if (settingsPromise) void settingsPromise.then(async (settingsResult) => {
       if (settingsRefreshId !== settingsRefreshRef.current || !workspaceAtStart || activeWorkspaceRef.current?.user_id !== workspaceAtStart.user_id || activeWorkspaceRef.current?.company_id !== workspaceAtStart.company_id) return
       if (settingsResult.error) {
         setMessage(`Data dokumen sudah dimuat, tetapi pengaturan perusahaan gagal dimuat: ${settingsResult.error.message || 'Coba lagi.'}`)
@@ -519,7 +546,7 @@ function App() {
     setRecordsError('')
     setMessage('')
     try {
-      await refresh(profile.role === 'director')
+      await refresh(profile.role === 'director', false, true)
       setRecordsStatus('ready')
     } catch (error) {
       setRecordsError(error.message || 'Data gagal dimuat.')
@@ -582,7 +609,7 @@ function App() {
           setRecordsError('')
           return
         }
-        await refresh(nextProfile.role === 'director')
+        await refresh(nextProfile.role === 'director', false, true)
         if (!active || loadId !== sessionLoadRef.current) return
         setRecordsStatus('ready')
       } catch (error) {
@@ -623,79 +650,124 @@ function App() {
 
   useEffect(() => {
     const companyId = profile?.company_id
-    if (!supabaseConfigured || !user?.id || !ready || !companyId) return
+    if (!supabaseConfigured || !user?.id || !ready || !companyId || lightweightSync === null) return
 
     let active = true
     setRealtimeStatus('connecting')
-    const applyChange = (setRows, change) => {
+    const applyRecordChange = async (setRows, fetchSummary, eventPayload) => {
+      const { id, operation } = eventPayload || {}
+      if (!id) return
+      invalidateRecordDetails(eventPayload.table, id)
+      if (operation === 'DELETE') {
+        setRows(rows => rows.filter(row => row.id !== id))
+        return
+      }
+      try {
+        const record = await fetchSummary(id)
+        if (!active) return
+        setRows(rows => {
+          const exists = rows.some(row => row.id === record.id)
+          const next = exists
+            ? rows.map(row => row.id === record.id ? record : row)
+            : [...rows, record]
+          return next.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+        })
+      } catch (error) {
+        console.error('Gagal memuat ringkasan setelah perubahan dokumen.', error)
+        realtimeCatchupRequiredRef.current = true
+      }
+    }
+    const applyLegacyChange = (setRows, change) => {
+      trackSupabaseRealtimeEvent(`${change.table || 'record'}:${change.eventType || 'change'}`, change)
       if (change.eventType === 'DELETE') {
         const deletedId = change.old?.id
         if (deletedId) setRows(rows => rows.filter(row => row.id !== deletedId))
         return
       }
-
       const record = change.new?.payload
       if (!record?.id) return
       setRows(rows => {
         const exists = rows.some(row => row.id === record.id)
-        const next = exists
-          ? rows.map(row => row.id === record.id ? record : row)
-          : [...rows, record]
+        const next = exists ? rows.map(row => row.id === record.id ? record : row) : [...rows, record]
         return next.sort((a, b) => String(b.date).localeCompare(String(a.date)))
       })
     }
-
-    const channel = supabase
-      .channel(`company-documents-${companyId}`)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'documents', filter: `company_id=eq.${companyId}`,
-      }, change => { if (active) applyChange(setDocuments, change) })
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'receipts', filter: `company_id=eq.${companyId}`,
-      }, change => { if (active) applyChange(setReceipts, change) })
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'company_settings', filter: `company_id=eq.${companyId}`,
-      }, change => {
+    const applyCompanySettings = (settingsEventId, settings) => {
+      if (!active || settingsEventId !== settingsRefreshRef.current) return
+      const mergedSettings = {
+        ...defaultCompany,
+        ...(settings || {}),
+        city: '',
+        numberBaselines: { ...defaultCompany.numberBaselines, ...(settings?.numberBaselines || {}) },
+      }
+      setCompany(mergedSettings)
+      if (modalRef.current !== 'settings') setSettingsForm(mergedSettings)
+    }
+    const channel = supabase.channel(`company-documents-${companyId}`, { config: { private: lightweightSync } })
+    if (lightweightSync) channel.on('broadcast', { event: 'workspace-change' }, ({ payload }) => {
         if (!active) return
-        const settingsEventId = ++settingsRefreshRef.current
-        const applySettings = (settings) => {
-          if (!active || settingsEventId !== settingsRefreshRef.current) return
-          const mergedSettings = {
-            ...defaultCompany,
-            ...(settings || {}),
-            city: '',
-            numberBaselines: { ...defaultCompany.numberBaselines, ...(settings?.numberBaselines || {}) },
-          }
-          setCompany(mergedSettings)
-          if (modalRef.current !== 'settings') setSettingsForm(mergedSettings)
+        trackSupabaseRealtimeEvent(payload?.table || 'unknown', payload)
+        if (payload?.company_id !== companyId) return
+        if (payload.table === 'documents') {
+          void applyRecordChange(setDocuments, getDocumentSummary, payload)
+          return
         }
-        if (change.new?.payload) applySettings(change.new.payload)
-        else void getSettings().then(applySettings).catch((error) => console.error('Gagal menyinkronkan identitas perusahaan.', error))
+        if (payload.table === 'receipts') {
+          void applyRecordChange(setReceipts, getReceiptSummary, payload)
+          return
+        }
+        if (payload.table !== 'company_settings') return
+        const settingsEventId = ++settingsRefreshRef.current
+        void getSettings().then((settings) => applyCompanySettings(settingsEventId, settings)).catch((error) => console.error('Gagal menyinkronkan identitas perusahaan.', error))
       })
-      .subscribe((status, error) => {
+    else {
+      channel
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'documents', filter: `company_id=eq.${companyId}` }, (change) => { if (active) applyLegacyChange(setDocuments, change) })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'receipts', filter: `company_id=eq.${companyId}` }, (change) => { if (active) applyLegacyChange(setReceipts, change) })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'company_settings', filter: `company_id=eq.${companyId}` }, (change) => {
+          if (!active) return
+          const settingsEventId = ++settingsRefreshRef.current
+          if (change.new?.payload) applyCompanySettings(settingsEventId, change.new.payload)
+          else void getSettings().then((settings) => applyCompanySettings(settingsEventId, settings)).catch((error) => console.error('Gagal menyinkronkan identitas perusahaan.', error))
+        })
+    }
+    channel.subscribe((status, error) => {
         if (!active) return
         if (status === 'SUBSCRIBED') {
           setRealtimeStatus('connected')
-          void refresh().catch((refreshError) => console.error('Gagal menyinkronkan data setelah Realtime tersambung.', refreshError))
+          if (realtimeCatchupRequiredRef.current) {
+            realtimeCatchupRequiredRef.current = false
+            void refresh().catch((refreshError) => {
+              realtimeCatchupRequiredRef.current = true
+              console.error('Gagal menyinkronkan data setelah Realtime tersambung.', refreshError)
+            })
+          }
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           setRealtimeStatus('disconnected')
+          realtimeCatchupRequiredRef.current = true
           console.error('Supabase Realtime gagal tersambung.', error)
         }
       })
 
     const syncWhenVisible = () => {
-      if (active && document.visibilityState === 'visible') {
-        void refresh().catch((error) => console.error('Gagal menyinkronkan data terbaru.', error))
+      const syncIsStale = Date.now() - lastRemoteSyncAtRef.current > 30_000
+      if (active && document.visibilityState === 'visible' && (syncIsStale || realtimeCatchupRequiredRef.current)) {
+        realtimeCatchupRequiredRef.current = false
+        void refresh().catch((error) => {
+          realtimeCatchupRequiredRef.current = true
+          console.error('Gagal menyinkronkan data terbaru.', error)
+        })
       }
     }
     document.addEventListener('visibilitychange', syncWhenVisible)
+    trackSupabaseRealtimeEvent('subscribe')
 
     return () => {
       active = false
       document.removeEventListener('visibilitychange', syncWhenVisible)
       void supabase.removeChannel(channel)
     }
-  }, [profile?.company_id, ready, user?.id])
+  }, [lightweightSync, profile?.company_id, ready, user?.id])
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -915,6 +987,7 @@ function App() {
     const previousReceipt = receipts.find((row) => row.id === form.id) || null
     let updatedInvoice = null
     let previousInvoice = null
+    let invoicePaymentUpdates = null
     if (invoice && !asDraft) {
       const paidAfterSave = otherPaid + Number(saved.amount || 0)
       const fullyPaid = paidAfterSave >= docTotal(invoice)
@@ -925,6 +998,7 @@ function App() {
           : null
       if (paymentUpdates) {
         previousInvoice = invoice
+        invoicePaymentUpdates = paymentUpdates
         updatedInvoice = { ...invoice, ...paymentUpdates }
       }
     }
@@ -941,8 +1015,10 @@ function App() {
       try {
         await saveReceipt(saved)
         receiptPersisted = true
-        if (updatedInvoice) await saveDocument(updatedInvoice)
-        await refresh()
+        if (updatedInvoice) {
+          const fullInvoice = await getDocumentDetails(updatedInvoice.id)
+          await saveDocument({ ...fullInvoice, ...invoicePaymentUpdates })
+        }
         setMessage(asDraft ? 'Kwitansi disimpan sebagai draft.' : 'Kwitansi tersimpan.')
       } catch (error) {
         if (receiptPersisted) {
@@ -980,7 +1056,8 @@ function App() {
     setDocuments(rows => rows.map(row => row.id === document.id ? { ...row, ...updates } : row))
     setMessage('')
     try {
-      await saveDocument({ ...currentDocument, ...updates })
+      const fullDocument = await getDocumentDetails(currentDocument.id)
+      await saveDocument({ ...fullDocument, ...updates })
       setMessage('Status berhasil diperbarui.')
     } catch (error) {
       setDocuments(rows => rows.map(row => row.id === document.id ? { ...currentDocument, status: previousStatus } : row))
@@ -989,12 +1066,18 @@ function App() {
     }
   }
 
-  const editDocument = (document) => {
+  const editDocument = async (document) => {
+    setMessage('')
+    try {
+    const fullDocument = await getDocumentDetails(document.id)
     const defaultPhone = '+62 895-3445-73716'
-    const autoNumber = document.autoNumber || (!document.number ? numberFor(document.type, document.date, documents, receipts, company.numberBaselines) : '')
-    const items = normalizeDocumentItems(document.items ?? document.lineItems ?? document.products, document.id)
-    setDocForm({ ...document, number: document.number || autoNumber, autoNumber: document.autoNumber || autoNumber, dueDate: document.dueDate === addDaysToDate(document.date, 14) ? '' : document.dueDate || '', phone: document.phone === defaultPhone ? '' : document.phone || '', paymentTerms: document.paymentTerms || defaultPaymentTerms, vatRate: document.vatRate ?? document.pphRate ?? 0, vatAmount: document.vatAmount ?? document.pph ?? 0, items: items.length ? items : [{ id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, total: 0, image: '' }] })
+    const autoNumber = fullDocument.autoNumber || (!fullDocument.number ? numberFor(fullDocument.type, fullDocument.date, documents, receipts, company.numberBaselines) : '')
+    const items = normalizeDocumentItems(fullDocument.items ?? fullDocument.lineItems ?? fullDocument.products, fullDocument.id)
+    setDocForm({ ...fullDocument, number: fullDocument.number || autoNumber, autoNumber: fullDocument.autoNumber || autoNumber, dueDate: fullDocument.dueDate === addDaysToDate(fullDocument.date, 14) ? '' : fullDocument.dueDate || '', phone: fullDocument.phone === defaultPhone ? '' : fullDocument.phone || '', paymentTerms: fullDocument.paymentTerms || defaultPaymentTerms, vatRate: fullDocument.vatRate ?? fullDocument.pphRate ?? 0, vatAmount: fullDocument.vatAmount ?? fullDocument.pph ?? 0, items: items.length ? items : [{ id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, total: 0, image: '' }] })
     setModal('document')
+    } catch (error) {
+      setMessage(error.message || 'Data dokumen gagal dibuka. Coba lagi.')
+    }
   }
 
   const editReceipt = (receipt) => {
@@ -1048,7 +1131,10 @@ function App() {
     try {
       await saveReceipt(updatedReceipt)
       receiptSaved = true
-      if (invoice && paymentUpdates) await saveDocument({ ...invoice, ...paymentUpdates })
+      if (invoice && paymentUpdates) {
+        const fullInvoice = await getDocumentDetails(invoice.id)
+        await saveDocument({ ...fullInvoice, ...paymentUpdates })
+      }
       setMessage('Status kwitansi berhasil diperbarui.')
     } catch (error) {
       if (receiptSaved) {
@@ -1062,11 +1148,13 @@ function App() {
   }
 
   const openDocumentPdf = async (document) => {
+    document = await getDocumentDetails(document.id)
     const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
     const fileName = pdfFileName(document.type, document.number, document.companyName)
     await downloadPdf({ kind: 'document', document, company: pdfCompany }, fileName)
   }
   const previewDocumentPdf = async (document) => {
+    document = await getDocumentDetails(document.id)
     const pdfCompany = { ...company, logo: await embedAsset(company.logo) }
     return previewPdf({ kind: 'document', document, company: pdfCompany }, pdfFileName(document.type, document.number, document.companyName))
   }
@@ -1153,7 +1241,11 @@ function App() {
   const createInvoiceFrom = async (quotation) => {
     const existing = documents.some((row) => row.type === 'invoice' && row.quotationId === quotation.id)
     if (existing && !window.confirm('Penawaran ini sudah memiliki invoice. Buat invoice baru juga?')) return
-    startDocument('invoice', quotation)
+    try {
+      startDocument('invoice', await getDocumentDetails(quotation.id))
+    } catch (error) {
+      setMessage(error.message || 'Data penawaran gagal dibuka. Coba lagi.')
+    }
   }
 
   const remove = async (record, storeName) => {
