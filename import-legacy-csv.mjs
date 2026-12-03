@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 
-try { process.loadEnvFile('.env') } catch { /* values can be supplied by the shell instead */ }
 try { process.loadEnvFile('.env.migration.local') } catch { /* values can be supplied by the shell instead */ }
 
 const url = process.env.VITE_SUPABASE_URL
