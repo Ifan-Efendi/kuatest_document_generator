@@ -3035,3 +3035,11 @@ html .app-shell .sidebar .brand span {
 
 .records-load-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
 .records-load-error .button { min-height: 32px; padding: 0 12px; font-size: 12px; }
+
+/* Keep long invoice and receipt company names inside their table column. */
+.table-scroll .company-cell {
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

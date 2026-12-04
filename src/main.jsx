@@ -797,13 +797,15 @@ function App() {
   const filtered = useMemo(() => {
     const filters = appliedFilters
     const orderedItems = [...items].sort((a, b) => {
-      const dateOrder = String(b.date || '').localeCompare(String(a.date || ''))
-      if (dateOrder) return dateOrder
       const sequence = (record) => {
         const value = Number.parseInt(String(record.number || '').split('/')[0], 10)
-        return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER
+        return Number.isFinite(value) ? value : -1
       }
-      return sequence(a) - sequence(b)
+      const sequenceOrder = sequence(b) - sequence(a)
+      if (sequenceOrder) return sequenceOrder
+      const dateOrder = String(b.date || '').localeCompare(String(a.date || ''))
+      if (dateOrder) return dateOrder
+      return String(b.number || '').localeCompare(String(a.number || ''), 'id-ID', { numeric: true })
     })
     return orderedItems.filter((row) => {
       const searchable = (row.number + ' ' + (row.companyName || row.receivedFrom || '') + ' ' + (row.status || '')).toLowerCase()
@@ -1350,7 +1352,7 @@ function App() {
                   {['Draft', 'Terkirim', 'Sudah Disetujui', 'Ditolak'].map((status) => <option key={status} value={status}>{status === 'Sudah Disetujui' ? 'Disetujui' : status}</option>)}
                 </select></td><td className="amount-cell">{money(docTotal(record))}</td></> : <>
                   <td>{rowDate}</td>
-                  <td>{record.companyName || record.receivedFrom || '-'}</td>
+                  <td className="company-cell" title={record.companyName || record.receivedFrom || '-'}>{record.companyName || record.receivedFrom || '-'}</td>
                   <td className="status-cell">{page === 'receipt' ? <select className="status-select" value={record.sendStatus || 'Belum Dikirim'} onChange={(event) => changeReceiptStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {['Draft', 'Belum Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
                   </select> : <select className="status-select" value={invoiceStatusValue(record.status)} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
