@@ -867,6 +867,12 @@ html .app-shell .sidebar .brand span {
   border-color: #1765b5;
   box-shadow: 0 0 0 3px rgba(23, 101, 181, .12);
 }
+.password-input { position: relative; display: flex; align-items: center; }
+.auth-card .password-input input { padding-right: 46px; }
+.password-toggle { position: absolute; top: 50%; right: 7px; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; transform: translateY(-50%); border: 0; border-radius: 7px; color: #55708f; background: transparent; cursor: pointer; }
+.password-toggle:hover { color: #0755a8; background: #eef5ff; }
+.password-toggle:focus-visible { outline: 2px solid #1765b5; outline-offset: 1px; }
+.password-toggle .icon { width: 19px; height: 19px; }
 .auth-card .button.primary {
   min-height: 46px;
   margin-top: 3px;
