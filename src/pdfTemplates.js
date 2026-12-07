@@ -248,7 +248,7 @@ export function documentPdf(document, company, fileName = '') {
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:33.5%"><col style="width:8%"><col style="width:8%"><col style="width:23%"><col style="width:23%"></colgroup>
         <thead><tr><th>No</th><th>Deskripsi</th><th>Jumlah</th><th>Satuan</th><th>Harga</th><th>Total</th></tr></thead><tbody>${invoiceRows(document)}</tbody></table>
       ${invoiceTerms}
-      <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
+      <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
       </section>`
     : `<section class="document-page quotation-document${hasAdjustments ? ' has-adjustments' : ''}">${header(company, company.logo)}
       <h1>QUOTATION</h1>
@@ -332,7 +332,7 @@ export function receiptPdf(receipt, invoice, company, fileName = '') {
     </table>
     <div class="bank-details"><div>${receiptStatement(receipt, company)}</div></div>
     <div class="amount"><div class="amount-band"></div><table><tr><td class="currency">Rp.</td><td class="number">${rupiah(receipt.amount)}</td></tr></table></div>
-    <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(receipt.date)}</div><div class="signature-art">${signImages(company, receipt)}</div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
+    <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(receipt.date)}</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
     </section>`
   const pdfTitle = fileName || `${receipt.number}.pdf`
   return `<!doctype html><html lang="id"><head><meta charset="utf-8">${cssDocument(receiptCss, company.address)}<title>${h(pdfTitle)}</title></head><body>${body}</body></html>`
