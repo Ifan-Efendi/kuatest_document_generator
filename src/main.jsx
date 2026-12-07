@@ -298,13 +298,12 @@ async function compressProductImage(file) {
 function numberFor(type, date, documents, receipts, baselines = {}) {
   const [year, month] = todayAt(date).split('-')
   const code = codes[type]
+  const numberSuffix = new RegExp(`/${code}/KMT/[IVX]+/${year}$`)
   const matches = (type === 'receipt' ? receipts : documents.filter((row) => row.type === type))
-    .filter((row) => String(row.number || '').endsWith(`/${code}/KMT/${months[Number(month)]}/${year}`))
+    .filter((row) => numberSuffix.test(String(row.number || '')))
     .map((row) => Number(String(row.number).split('/')[0]) || 0)
   const baseline = Number(baselines?.[`${year}-${month}`]?.[type] ?? 0)
-  const taken = new Set(matches)
-  let next = Math.max(0, baseline) + 1
-  while (taken.has(next)) next += 1
+  const next = Math.max(0, baseline, ...matches) + 1
   return `${String(next).padStart(4, '0')}/${code}/KMT/${months[Number(month)]}/${year}`
 }
 
