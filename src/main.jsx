@@ -907,7 +907,7 @@ function App() {
         form.downPaymentAmount = ''
       }
     }
-    form.billingLabel = form.billingStage === 'dp' ? `DP ${form.billingPercentage}%` : 'Tagihan Penuh'
+    form.billingLabel = form.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh'
 
     savingDocumentIds.current.add(form.id)
     setSavingDocuments((ids) => new Set(ids).add(form.id))
@@ -1436,8 +1436,9 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
     ? receipts.filter((row) => row.invoiceId === document.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)
     : 0
   const enteredDownPayment = Number(document.downPaymentAmount || 0)
+  const hasEnteredDownPayment = document.downPaymentAmount !== null && document.downPaymentAmount !== undefined && document.downPaymentAmount !== ''
   const plannedDownPayment = document.billingStage === 'dp' ? Math.round(total * Number(document.billingPercentage || 50) / 100 * 100) / 100 : 0
-  const downPayment = Math.min(total, Math.max(0, receivedForInvoice || enteredDownPayment || plannedDownPayment))
+  const downPayment = Math.min(total, Math.max(0, receivedForInvoice > 0 ? receivedForInvoice : hasEnteredDownPayment ? enteredDownPayment : plannedDownPayment))
   const remainingAfterDownPayment = Math.max(0, Math.round((total - downPayment) * 100) / 100)
   const readImage = (file, itemId) => {
     if (!file) return
@@ -1470,7 +1471,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
           <Field label="Telepon / Fax"><input value={document.phone} onChange={(event) => set('phone', event.target.value)} /></Field>
           <Field label="Email"><input type="email" value={document.email} onChange={(event) => set('email', event.target.value)} /></Field>
           <Field label="Alamat" className="full"><textarea rows="2" value={document.address} onChange={(event) => set('address', event.target.value)} /></Field>
-          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => setDocument((state) => event.target.value === 'dp' ? { ...state, status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: '' } : { ...state, status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' })}><option value="penuh">Tagihan penuh</option><option value="dp">DP 50%</option></select></Field>}
+          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => setDocument((state) => event.target.value === 'dp' ? { ...state, status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: '' } : { ...state, status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' })}><option value="penuh">Tagihan penuh</option><option value="dp">DP</option></select></Field>}
         </div></section>
 
         <section className="form-section"><div className="section-head"><div><h3>Barang / jasa</h3><p>Masukkan nama alat.</p></div></div>
@@ -1489,7 +1490,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
           <Field label="Diskon"><AmountInput value={document.discount || 0} onValueChange={(value) => set('discount', value)} /></Field>
           {document.type === 'quotation' && <Field label="PPN (%)"><input type="number" min="0" step="0.01" value={document.vatRate || 0} onChange={(event) => set('vatRate', event.target.value)} /></Field>}
           {document.type === 'invoice' && <Field label="PPN (%)"><input type="number" min="0" step="0.01" value={document.vatRate || 0} onChange={(event) => set('vatRate', event.target.value)} /></Field>}
-          {document.type === 'invoice' && document.billingStage === 'dp' && <><Field label="Nominal DP (50%)"><output className="field-output">{money(downPayment)}</output></Field><Field label="Sisa Tagihan"><output className="field-output total-output">{money(remainingAfterDownPayment)}</output></Field></>}
+          {document.type === 'invoice' && document.billingStage === 'dp' && <><Field label="Nominal DP"><AmountInput value={receivedForInvoice > 0 ? receivedForInvoice : hasEnteredDownPayment ? document.downPaymentAmount : plannedDownPayment} onValueChange={(value) => set('downPaymentAmount', value)} disabled={receivedForInvoice > 0} /></Field><Field label="Sisa Tagihan"><output className="field-output total-output">{money(remainingAfterDownPayment)}</output></Field></>}
         </div><div className="grand-total-panel"><span>Grand Total</span><strong>{money(total)}</strong></div></section>
 
         {document.type === 'quotation' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Kondisi perjanjian kerja" className="full"><textarea rows="5" value={document.workConditions || ''} onChange={(event) => set('workConditions', event.target.value)} /></Field><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
