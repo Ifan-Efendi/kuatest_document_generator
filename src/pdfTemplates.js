@@ -79,18 +79,24 @@ const quotationPaginationCss = `<style>
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; min-height: ${quotationPdfLayout.SIGNATURE_RESERVED_HEIGHT_PT}pt; break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
 </style>`
-const footerPageCss = (address, quotation = false) => {
-  const boxHeightMm = quotation ? quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM : quotationPdfLayout.FOOTER_BOX_HEIGHT_MM
-  const transparentRatio = quotation
-    ? quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO
-    : 100 - DEFAULT_FOOTER_BLUE_HEIGHT_RATIO * 100
-  const textBottomPaddingMm = quotation
-    ? quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM
-    : quotationPdfLayout.FOOTER_TEXT_BOTTOM_PADDING_MM
-  const lineHeight = quotation ? `${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm` : 'normal'
-  return `@page { @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${boxHeightMm}mm; background: linear-gradient(to bottom, transparent ${transparentRatio}%, #1f4e79 ${transparentRatio}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${lineHeight}; text-align: center; padding: 0 5mm ${textBottomPaddingMm}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
-}
-const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress, quotation)}
+const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
+const sharedLetterheadCss = `<style>
+  .invoice-page, .receipt-page { min-height: ${quotationPdfLayout.PAGE_CONTENT_HEIGHT_MM}mm; }
+  .company-header { width: max-content; max-width: 100%; height: 30mm; margin-left: auto; margin-right: auto; border-collapse: collapse; table-layout: auto; }
+  .company-header td { padding: 0; vertical-align: middle; }
+  .company-logo { width: 34mm; padding-right: 0 !important; text-align: left; }
+  .logo { display: block; max-height: 28mm; max-width: 32mm; width: 100%; object-fit: contain; }
+  .company-logo .logo { position: relative; left: 2mm; }
+  .company-identity { text-align: center; font-size: 10.5pt; font-weight: 700; line-height: 1.25; color: #111; word-spacing: -0.4pt; }
+  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; }
+  .company-identity .company-description, .company-identity .company-meta, .company-identity .company-website { font-size: 10.5pt; }
+  .company-identity .company-description { margin-top: 0.35mm; white-space: nowrap; }
+  .company-identity .company-meta { margin-top: 0.35mm; }
+  .company-identity .company-contact { white-space: nowrap; }
+  .company-identity .company-website { margin-top: 0.3mm; }
+  .company-identity a { color: #123eaa; text-decoration: underline; }
+</style>`
+const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .company-rule { display: block; width: 100%; height: 1.1mm; position: relative; margin: 4mm 0 3mm; flex: 0 0 auto; }
   .company-rule span { display: block; position: absolute; left: 0; right: 0; border-top: 0.2mm solid #111; }
   .company-rule span:nth-child(1) { top: 0; }
@@ -110,7 +116,7 @@ const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${
   .invoice-info .address .value { width: auto; }
   .recipient .colon { width: 1%; }
   .recipient .value { padding-left: .5mm; padding-right: 1mm; }
-</style>${quotation ? quotationPaginationCss : ''}`
+</style>${sharedLetterheadCss}${quotation ? quotationPaginationCss : ''}`
 const lineTotal = (item) => Number(item.total ?? Number(item.quantity || 0) * Number(item.price || 0))
 const itemSubtotal = (items) => items.reduce((sum, item) => sum + lineTotal(item), 0)
 
@@ -230,7 +236,7 @@ export function documentPdf(document, company, fileName = '') {
     ? agreementTerms(document.paymentTerms, 'Keterangan:')
     : `<div class="terms"><div class="terms-title">Keterangan:</div><div class="term-line">&bull; &nbsp;Pembayaran Ditransfer Melalui Bank ${h(company.bank_name)}</div><div class="term-line">&bull; &nbsp;No. Rek : ${h(company.bank_account)} Atas Nama : ${h(String(company.bank_account_name || '').toUpperCase())}</div></div>`
   const body = invoice
-    ? `<section class="invoice-page">${header({ ...company, contactLabel: 'Kontak' }, company.logo)}
+    ? `<section class="invoice-page">${header(company, company.logo)}
       <h1>INVOICE</h1>
       <table class="invoice-info"><colgroup><col style="width:14%"><col style="width:1%"><col style="width:30%"><col style="width:4%"><col style="width:14%"><col style="width:1%"><col style="width:36%"></colgroup>
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="right-label">No. Invoice</td><td class="colon">:</td><td class="right-value">${h(document.number)}</td></tr>
@@ -327,9 +333,9 @@ export function receiptPdf(receipt, invoice, company, fileName = '') {
     <div class="bank-details"><div>${receiptStatement(receipt, company)}</div></div>
     <div class="amount"><div class="amount-band"></div><table><tr><td class="currency">Rp.</td><td class="number">${rupiah(receipt.amount)}</td></tr></table></div>
     <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(receipt.date)}</div><div class="signature-art">${signImages(company, receipt)}</div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
-    <footer class="footer">Office : ${h(company.address)}</footer></section>`
+    </section>`
   const pdfTitle = fileName || `${receipt.number}.pdf`
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8">${cssDocument(receiptCss)}<title>${h(pdfTitle)}</title></head><body>${body}</body></html>`
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8">${cssDocument(receiptCss, company.address)}<title>${h(pdfTitle)}</title></head><body>${body}</body></html>`
 }
 
 async function compactPdfImage(value, maxDimension, quality) {
