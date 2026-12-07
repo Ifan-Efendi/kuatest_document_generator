@@ -78,7 +78,7 @@ const defaultWorkConditions = [
   'Harga sudah termasuk kalibrasi',
   'Pekerjaan dilakukan setelah turun PO',
   'Harga Belum Termasuk Biaya Pengiriman',
-  'Pembayaran Down Payment 50%, 50% Setelah Alat Siap Dikirim',
+  'Pembayaran Uang Muka 50%, 50% Setelah Alat Siap Dikirim',
 ].join('\n')
 const defaultPaymentTerms = [
   'Pembayaran Ditransfer Melalui Bank BCA',
@@ -348,10 +348,11 @@ function AmountInput({ value, onValueChange, ...props }) {
 
 const invoiceStatuses = ['Draft', 'DP', 'Tagihan Penuh', 'Lunas']
 const invoiceStatusValue = (status) => {
-  if (status === 'DP 50%' || status === 'DP') return 'DP'
+  if (status === 'DP 50%' || status === 'DP' || status === 'Uang Muka') return 'DP'
   if (status === 'Belum Lunas' || status === 'Belum Bayar' || status === 'Tagihan Penuh') return 'Tagihan Penuh'
   return invoiceStatuses.includes(status) ? status : 'Tagihan Penuh'
 }
+const invoiceStatusLabel = (status) => invoiceStatusValue(status) === 'DP' ? 'Uang Muka' : invoiceStatusValue(status)
 
 function newDocument(type, quotation = null, documents = [], receipts = [], baselines = {}) {
   const date = today()
@@ -810,7 +811,7 @@ function App() {
       return String(b.number || '').localeCompare(String(a.number || ''), 'id-ID', { numeric: true })
     })
     return orderedItems.filter((row) => {
-      const searchable = (row.number + ' ' + (row.companyName || row.receivedFrom || '') + ' ' + (row.status || '')).toLowerCase()
+      const searchable = (row.number + ' ' + (row.companyName || row.receivedFrom || '') + ' ' + (page === 'invoice' ? invoiceStatusLabel(row.status) : row.status || '')).toLowerCase()
       const rowStatus = page === 'receipt' ? row.sendStatus || 'Belum Dikirim' : page === 'invoice' ? invoiceStatusValue(row.status) : row.status || 'Draft'
       const matchesStatus = filters.status === 'all' || rowStatus === filters.status
       return searchable.includes(filters.query.toLowerCase()) && matchesDatePeriod(row.date, filters.period, filters.date) && matchesStatus
@@ -907,7 +908,7 @@ function App() {
         form.downPaymentAmount = ''
       }
     }
-    form.billingLabel = form.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh'
+    form.billingLabel = form.billingStage === 'dp' ? 'Uang Muka' : 'Tagihan Penuh'
 
     savingDocumentIds.current.add(form.id)
     setSavingDocuments((ids) => new Set(ids).add(form.id))
@@ -1322,7 +1323,7 @@ function App() {
         {page === 'invoice' && <section className="quotation-stats" aria-label="Ringkasan invoice">
           <article className="quotation-stat stat-total"><span className="stat-icon"><Icon name="invoice"/></span><div><span>Total Invoice</span><strong>{displayStat(invoiceStats.total)}</strong></div><span className="stat-watermark"><Icon name="invoice"/></span></article>
           <article className="quotation-stat stat-progress"><span className="stat-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><span>Tagihan Penuh</span><strong>{displayStat(invoiceStats.unpaid)}</strong></div><svg className="stat-watermark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></article>
-          <article className="quotation-stat stat-invoice-dp"><span className="stat-icon"><Icon name="receipt"/></span><div><span>DP</span><strong>{displayStat(invoiceStats.dp)}</strong></div><span className="stat-watermark"><Icon name="receipt"/></span></article>
+          <article className="quotation-stat stat-invoice-dp"><span className="stat-icon"><Icon name="receipt"/></span><div><span>Uang Muka</span><strong>{displayStat(invoiceStats.dp)}</strong></div><span className="stat-watermark"><Icon name="receipt"/></span></article>
           <article className="quotation-stat stat-approved"><span className="stat-icon"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><div><span>Lunas</span><strong>{displayStat(invoiceStats.paid)}</strong></div><svg className="stat-watermark" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg></article>
         </section>}
         {page === 'receipt' && <section className="quotation-stats" aria-label="Ringkasan kwitansi">
@@ -1332,7 +1333,7 @@ function App() {
           <article className="quotation-stat stat-approved"><span className="stat-icon"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><div><span>Terkirim</span><strong>{displayStat(receiptStats.sent)}</strong></div><svg className="stat-watermark" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg></article>
         </section>}
         <section className="table-card">
-          <div className="table-toolbar quotation-toolbar"><div className="search-filter"><label htmlFor="document-search">Cari Dokumen</label><div className="search-box"><Icon name="search"/><input id="document-search" value={query} onChange={(event) => updateFilter('query', event.target.value)} placeholder="Cari nomor atau perusahaan..." aria-label="Cari dokumen"/></div></div><div className="status-filter"><label htmlFor="status-filter"><svg className="filter-mobile-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16.5 8.5"/></svg><span>Status</span></label><select id="status-filter" value={statusFilter} onChange={(event) => updateFilter('status', event.target.value)} aria-label="Filter status"><option value="all">Semua status</option>{statusOptions.map((status) => <option key={status} value={status}>{status === 'Sudah Disetujui' ? 'Disetujui' : status}</option>)}</select></div><div className="period-filter"><label htmlFor="date-period"><svg className="filter-mobile-icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17"/></svg><span>Periode</span></label><select id="date-period" value={datePeriod} onChange={(event) => updateFilter('period', event.target.value)} aria-label="Pilih periode tanggal"><option value="all">Semua tanggal</option><option value="daily">Harian</option><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option></select></div><div className="date-filter"><label><svg className="filter-mobile-icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17"/></svg><span>Tanggal</span></label><DateInput value={dateAnchor} onChange={(value) => updateFilter('date', value)} ariaLabel="Pilih tanggal acuan"/></div><button type="button" className="button apply-filter" onClick={() => { setAppliedFilters({ query, status: statusFilter, period: datePeriod, date: dateAnchor }); setCurrentPage(1) }}><svg viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.3v5.3l-3.6 1.8v-7.1z"/></svg>Terapkan</button></div>
+          <div className="table-toolbar quotation-toolbar"><div className="search-filter"><label htmlFor="document-search">Cari Dokumen</label><div className="search-box"><Icon name="search"/><input id="document-search" value={query} onChange={(event) => updateFilter('query', event.target.value)} placeholder="Cari nomor atau perusahaan..." aria-label="Cari dokumen"/></div></div><div className="status-filter"><label htmlFor="status-filter"><svg className="filter-mobile-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16.5 8.5"/></svg><span>Status</span></label><select id="status-filter" value={statusFilter} onChange={(event) => updateFilter('status', event.target.value)} aria-label="Filter status"><option value="all">Semua status</option>{statusOptions.map((status) => <option key={status} value={status}>{status === 'Sudah Disetujui' ? 'Disetujui' : page === 'invoice' ? invoiceStatusLabel(status) : status}</option>)}</select></div><div className="period-filter"><label htmlFor="date-period"><svg className="filter-mobile-icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17"/></svg><span>Periode</span></label><select id="date-period" value={datePeriod} onChange={(event) => updateFilter('period', event.target.value)} aria-label="Pilih periode tanggal"><option value="all">Semua tanggal</option><option value="daily">Harian</option><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option></select></div><div className="date-filter"><label><svg className="filter-mobile-icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17"/></svg><span>Tanggal</span></label><DateInput value={dateAnchor} onChange={(value) => updateFilter('date', value)} ariaLabel="Pilih tanggal acuan"/></div><button type="button" className="button apply-filter" onClick={() => { setAppliedFilters({ query, status: statusFilter, period: datePeriod, date: dateAnchor }); setCurrentPage(1) }}><svg viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.3v5.3l-3.6 1.8v-7.1z"/></svg>Terapkan</button></div>
           {['cached', 'cached-error'].includes(recordsStatus) && (documents.length > 0 || receipts.length > 0) && <div className={`records-sync-notice${recordsStatus === 'cached-error' ? ' is-error' : ''}`} role={recordsStatus === 'cached-error' ? 'alert' : 'status'}>
             {recordsStatus === 'cached' ? <><Icon name="loading"/><span>Data tersimpan sedang disinkronkan. Tombol perubahan aktif setelah sinkronisasi selesai.</span></> : <><span>Sinkronisasi gagal{recordsError ? `: ${recordsError}` : '.'} Tombol perubahan dinonaktifkan agar data lama tidak menimpa data terbaru.</span><button type="button" className="button subtle" onClick={retryDataLoad}>Coba lagi</button></>}
           </div>}
@@ -1358,7 +1359,7 @@ function App() {
                   <td className="status-cell">{page === 'receipt' ? <select className="status-select" value={record.sendStatus || 'Belum Dikirim'} onChange={(event) => changeReceiptStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {['Draft', 'Belum Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
                   </select> : <select className="status-select" value={invoiceStatusValue(record.status)} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
-                    {statusOptions.map((status) => <option key={status}>{status}</option>)}
+                    {statusOptions.map((status) => <option key={status} value={status}>{invoiceStatusLabel(status)}</option>)}
                   </select>}</td>
                   <td className="amount-cell">{money(page === 'receipt' ? record.amount : docTotal(record))}</td>
                 </>}
@@ -1471,7 +1472,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
           <Field label="Telepon / Fax"><input value={document.phone} onChange={(event) => set('phone', event.target.value)} /></Field>
           <Field label="Email"><input type="email" value={document.email} onChange={(event) => set('email', event.target.value)} /></Field>
           <Field label="Alamat" className="full"><textarea rows="2" value={document.address} onChange={(event) => set('address', event.target.value)} /></Field>
-          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => setDocument((state) => event.target.value === 'dp' ? { ...state, status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: '' } : { ...state, status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' })}><option value="penuh">Tagihan penuh</option><option value="dp">DP</option></select></Field>}
+          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => setDocument((state) => event.target.value === 'dp' ? { ...state, status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: '' } : { ...state, status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' })}><option value="penuh">Tagihan penuh</option><option value="dp">Uang Muka</option></select></Field>}
         </div></section>
 
         <section className="form-section"><div className="section-head"><div><h3>Barang / jasa</h3><p>Masukkan nama alat.</p></div></div>
@@ -1490,7 +1491,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
           <Field label="Diskon"><AmountInput value={document.discount || 0} onValueChange={(value) => set('discount', value)} /></Field>
           {document.type === 'quotation' && <Field label="PPN (%)"><input type="number" min="0" step="0.01" value={document.vatRate || 0} onChange={(event) => set('vatRate', event.target.value)} /></Field>}
           {document.type === 'invoice' && <Field label="PPN (%)"><input type="number" min="0" step="0.01" value={document.vatRate || 0} onChange={(event) => set('vatRate', event.target.value)} /></Field>}
-          {document.type === 'invoice' && document.billingStage === 'dp' && <><Field label="Nominal DP"><AmountInput value={receivedForInvoice > 0 ? receivedForInvoice : hasEnteredDownPayment ? document.downPaymentAmount : plannedDownPayment} onValueChange={(value) => set('downPaymentAmount', value)} disabled={receivedForInvoice > 0} /></Field><Field label="Sisa Tagihan"><output className="field-output total-output">{money(remainingAfterDownPayment)}</output></Field></>}
+          {document.type === 'invoice' && document.billingStage === 'dp' && <><Field label="Nominal Uang Muka"><AmountInput value={receivedForInvoice > 0 ? receivedForInvoice : hasEnteredDownPayment ? document.downPaymentAmount : plannedDownPayment} onValueChange={(value) => set('downPaymentAmount', value)} disabled={receivedForInvoice > 0} /></Field><Field label="Sisa Tagihan"><output className="field-output total-output">{money(remainingAfterDownPayment)}</output></Field></>}
         </div><div className="grand-total-panel"><span>Grand Total</span><strong>{money(total)}</strong></div></section>
 
         {document.type === 'quotation' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Kondisi perjanjian kerja" className="full"><textarea rows="5" value={document.workConditions || ''} onChange={(event) => set('workConditions', event.target.value)} /></Field><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}

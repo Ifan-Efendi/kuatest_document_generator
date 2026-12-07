@@ -177,7 +177,7 @@ function quoteRows(document) {
     const dp = hasDownPayment
       ? Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount)))
       : Math.round(grandTotal * Number(document.billingPercentage || 0) / 100 * 100) / 100
-    const label = hasDownPayment ? 'DP' : document.billingLabel || `DP ${qty(document.billingPercentage)}%`
+    const label = hasDownPayment ? 'Uang Muka' : document.billingLabel || `Uang Muka ${qty(document.billingPercentage)}%`
     summaryRows += `<tr class="dp-billing"><td class="summary-spacer" colspan="5"></td><td class="total-label">${h(label)} :</td><td class="amount">${money(dp)}</td></tr>`
     summaryRows += `<tr class="sisa-billing"><td class="summary-spacer" colspan="5"></td><td class="total-label">Sisa Tagihan :</td><td class="amount">${money(Math.max(0, Math.round((grandTotal - dp) * 100) / 100))}</td></tr>`
   }
@@ -213,7 +213,7 @@ function invoiceRows(document) {
       ? Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount)))
       : Math.round(grandTotal * percentage / 100 * 100) / 100
     const remaining = Math.max(0, Math.round((grandTotal - dp) * 100) / 100)
-    const label = document.billingStage === 'dp' || hasDownPayment ? 'DP' : h(document.billingLabel || 'Tagihan Penuh')
+    const label = document.billingStage === 'dp' || hasDownPayment ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')
     rows += `<tr class="summary"><td colspan="4"></td><td class="label">${label}:</td><td class="amount">Rp ${rupiah(dp)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">Sisa Tagihan:</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
   }
   return rows
@@ -242,7 +242,7 @@ export function documentPdf(document, company, fileName = '') {
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="right-label">No. Invoice</td><td class="colon">:</td><td class="right-value">${h(document.number)}</td></tr>
         <tr><td class="label">Perusahaan</td><td class="colon">:</td><td class="value">${h(document.companyName)}</td><td class="spacer"></td><td class="right-label">Tanggal Terbit</td><td class="colon">:</td><td class="right-value">${dateLong(document.date)}</td></tr>
         <tr><td class="label">No. PO/QUO</td><td class="colon">:</td><td class="value">${h(document.quotationNumber || '-')}</td><td class="spacer"></td><td class="right-label">Jatuh Tempo</td><td class="colon">:</td><td class="right-value">${dateLong(document.dueDate)}</td></tr>
-        <tr><td class="label">Jenis Tagihan</td><td class="colon">:</td><td class="value">${document.billingStage === 'dp' ? 'DP' : h(document.billingLabel || 'Tagihan Penuh')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>
+        <tr><td class="label">Jenis Tagihan</td><td class="colon">:</td><td class="value">${document.billingStage === 'dp' ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>
         <tr class="address"><td class="label">Alamat</td><td class="colon">:</td><td class="value" colspan="5">${h(document.address || '-')}</td></tr>
       </table>
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:33.5%"><col style="width:8%"><col style="width:8%"><col style="width:23%"><col style="width:23%"></colgroup>
@@ -297,7 +297,7 @@ export const amountInWords = (amount) => {
 export function paymentPurpose(invoice) {
   if (!invoice) return 'Pilih invoice terlebih dahulu.'
   const stage = invoice.billingStage === 'dp'
-    ? 'Pembayaran Down Payment Alat/Barang'
+    ? 'Pembayaran Uang Muka Alat/Barang'
     : invoice.billingStage === 'pelunasan'
       ? 'Pembayaran Pelunasan Alat/Barang'
       : invoice.billingStage === 'penuh'
