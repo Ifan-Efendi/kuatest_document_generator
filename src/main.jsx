@@ -1357,7 +1357,7 @@ function App() {
                 else editDocument(record)
               }}>
                 <td className={'number-cell number-cell-' + page}><span className="row-document-icon"><Icon name={page === 'receipt' ? 'receipt' : page}/></span><span>{record.number}</span></td>
-                {page === 'quotation' ? <><td>{rowDate}</td><td className="company-cell">{record.companyName || '-'}</td><td className="status-cell"><select className={`status-select${(record.status || 'Draft') === 'Draft' ? ' status-select-draft' : ''}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                {page === 'quotation' ? <><td>{rowDate}</td><td className="company-cell">{record.companyName || '-'}</td><td className="status-cell"><select className={`status-select${(record.status || 'Draft') === 'Draft' ? ' status-select-draft' : record.status === 'Ditolak' ? ' status-select-rejected' : ''}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                   {['Draft', 'Terkirim', 'Sudah Disetujui', 'Ditolak'].map((status) => <option key={status} value={status}>{status === 'Sudah Disetujui' ? 'Disetujui' : status}</option>)}
                 </select></td><td className="amount-cell">{money(docTotal(record))}</td></> : <>
                   <td>{rowDate}</td>

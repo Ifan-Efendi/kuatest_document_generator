@@ -2987,6 +2987,11 @@ html .app-shell .sidebar .brand span {
   border-color: #efc76f;
   background: #fff7df;
 }
+.table-scroll td.status-cell .status-select.status-select-rejected {
+  color: #b42318;
+  border-color: #f0aaa5;
+  background: #fff0ef;
+}
 
 
 /* Keep PDF progress visible even when the device requests reduced motion. */
