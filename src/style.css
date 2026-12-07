@@ -2988,9 +2988,10 @@ html .app-shell .sidebar .brand span {
   background: #fff7df;
 }
 .table-scroll td.status-cell .status-select.status-select-rejected {
-  color: #b42318;
-  border-color: #f0aaa5;
-  background: #fff0ef;
+  color: #fff !important;
+  border-color: #b91c1c !important;
+  background: #dc2626 !important;
+  -webkit-text-fill-color: #fff;
 }
 
 
