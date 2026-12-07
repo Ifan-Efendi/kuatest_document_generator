@@ -2982,6 +2982,11 @@ html .app-shell .sidebar .brand span {
   box-sizing: border-box;
   font-size: 12px;
 }
+.table-scroll td.status-cell .status-select.status-select-draft {
+  color: #8a5a00;
+  border-color: #efc76f;
+  background: #fff7df;
+}
 
 
 /* Keep PDF progress visible even when the device requests reduced motion. */
