@@ -20,9 +20,11 @@ const SIGNATURE_RENDER_TOLERANCE_CM = 0.5
 const SIGNATURE_RESERVED_HEIGHT_PT = SIGNATURE_BLOCK_HEIGHT_PT + SIGNATURE_RENDER_TOLERANCE_CM * POINTS_PER_CM
 const FOOTER_GAP_CM = 0.5
 const SIGNATURE_FLOW_COMPRESSION_MM = 8
+const SIGNATURE_FLOW_RESERVE_MM = 10
 const QUOTATION_TERMS_TOP_GAP_MM = 3
-const QUOTATION_TERMS_SECTION_GAP_MM = 0
-const QUOTATION_CLOSING_GAP_MM = 0
+const QUOTATION_TERMS_TITLE_GAP_MM = 0.8
+const QUOTATION_TERMS_SECTION_GAP_MM = 4.5
+const QUOTATION_CLOSING_GAP_MM = 3
 const SIGNATURE_COMPACTION_LEVELS = Object.freeze([
   { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 1 },
   { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 0 },
@@ -63,6 +65,7 @@ export const quotationPdfLayout = Object.freeze({
   PAGE_CONTENT_HEIGHT_MM,
   SIGNATURE_GAP_CM,
   SIGNATURE_FLOW_COMPRESSION_MM,
+  SIGNATURE_FLOW_RESERVE_MM,
   SIGNATURE_GAP_PT,
   SIGNATURE_BLOCK_HEIGHT_PT,
   SIGNATURE_RENDER_TOLERANCE_CM,
@@ -78,6 +81,7 @@ export const quotationPdfLayout = Object.freeze({
   FOOTER_ADDRESS_LINE_HEIGHT_MM,
   SIGNATURE_MAX_BOTTOM_PT,
   QUOTATION_TERMS_TOP_GAP_MM,
+  QUOTATION_TERMS_TITLE_GAP_MM,
   QUOTATION_TERMS_SECTION_GAP_MM,
   QUOTATION_CLOSING_GAP_MM,
   SIGNATURE_COMPACTION_LEVELS,
@@ -92,6 +96,7 @@ const quotationPaginationCss = `<style>
   .quotation-document:not(.has-adjustments) .items + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_TOP_GAP_MM}mm; }
   .quotation-document.has-adjustments .items + .terms { margin-top: 0; }
   .quotation-document .terms + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_SECTION_GAP_MM}mm; }
+  .quotation-document .terms-title { margin-bottom: ${quotationPdfLayout.QUOTATION_TERMS_TITLE_GAP_MM}mm; }
   .quotation-document .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
   .quotation-document.has-adjustments .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
   .quotation-document .quotation-closing-signature { break-inside: avoid; page-break-inside: avoid; }

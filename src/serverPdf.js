@@ -33,13 +33,17 @@ export async function measureQuotationFlow(page) {
       : signature
     const closing = documentPage.querySelector('.closing')
     const contentHeightPt = quotationDocument ? layout.PAGE_CONTENT_HEIGHT_PT : layout.INVOICE_CONTENT_HEIGHT_PT
+    const signatureFlowReservePt = quotationDocument
+      ? layout.SIGNATURE_FLOW_RESERVE_MM * layout.POINTS_PER_CM / 10
+      : 0
     const rectHeightPt = (element) => element ? element.getBoundingClientRect().height * pxToPt : 0
     const getSignatureBottomPt = () => signatureBottomAnchor
       ? (signatureBottomAnchor.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
       : null
     let signatureBottomPt = getSignatureBottomPt()
     let signatureCompactionLevel = 0
-    while (quotationDocument && signatureBottomPt !== null && signatureBottomPt > contentHeightPt
+    while (quotationDocument && signatureBottomPt !== null
+      && signatureBottomPt + signatureFlowReservePt > contentHeightPt
       && signatureCompactionLevel < layout.SIGNATURE_COMPACTION_LEVELS.length) {
       signatureCompactionLevel += 1
       const compactClass = `quotation-compact-level-${signatureCompactionLevel}`
@@ -52,7 +56,7 @@ export async function measureQuotationFlow(page) {
       : null
 
     const signatureFitsOnFirstPage = signatureBottomPt !== null
-      && signatureBottomPt <= contentHeightPt
+      && signatureBottomPt + signatureFlowReservePt <= contentHeightPt
     if (signatureFitsOnFirstPage) {
       signature.classList.add('keep-signature-on-current-page')
     }
