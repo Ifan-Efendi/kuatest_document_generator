@@ -130,31 +130,27 @@ const quotationPaginationCss = `<style>
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 const sharedLetterheadCss = `<style>
   .invoice-page, .receipt-page { min-height: ${quotationPdfLayout.PAGE_CONTENT_HEIGHT_MM}mm; }
-  .company-header { width: max-content; max-width: 100%; height: 30mm; margin-left: auto; margin-right: auto; border-collapse: collapse; table-layout: auto; }
-  .company-header td { padding: 0; vertical-align: middle; }
-  .company-logo { width: 34mm; padding-right: 0 !important; text-align: left; }
-  .logo { display: block; max-height: 28mm; max-width: 32mm; width: 100%; object-fit: contain; }
-  .company-logo .logo { position: relative; left: 2mm; }
-  .company-identity { text-align: center; font-size: 10.5pt; font-weight: 700; line-height: 1.25; color: #111; word-spacing: -0.4pt; }
-  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; }
+  .company-header { display: flex; justify-content: center; align-items: center; gap: 16px; width: 100%; min-height: 30mm; box-sizing: border-box; }
+  .company-logo { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; padding: 0 !important; text-align: center; }
+  .company-logo:empty { display: none; }
+  .company-header .logo { display: block; flex-shrink: 0; width: auto; height: 95px; max-width: 100px; max-height: 28mm; object-fit: contain; }
+  .company-identity { display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; width: max-content; max-width: calc(100% - 111px); min-width: 0; text-align: center; font-size: 10.5pt; font-weight: 700; line-height: 1.25; color: #111; word-spacing: -0.4pt; }
+  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; font-weight: 900; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; -webkit-text-stroke: 0.45pt currentColor; }
   .company-identity .company-description, .company-identity .company-meta, .company-identity .company-website { font-size: 10.5pt; }
-  .company-identity .company-description { margin-top: 0.35mm; white-space: nowrap; }
+  .company-identity .company-name, .company-identity .company-description, .company-identity .company-meta, .company-identity .company-contact, .company-identity .company-website { display: block; width: 100%; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+  .company-identity .company-description { margin-top: 0.35mm; letter-spacing: -0.1pt; word-spacing: -0.5pt; }
   .company-identity .company-meta { margin-top: 0.35mm; }
-  .company-identity .company-contact { white-space: nowrap; }
+  .company-identity .company-contact { white-space: normal; }
   .company-identity .company-website { margin-top: 0.3mm; }
   .company-identity a { color: #123eaa; text-decoration: underline; }
-</style>`
-const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${css}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .company-rule { display: block; width: 100%; height: 1.1mm; position: relative; margin: 4mm 0 3mm; flex: 0 0 auto; }
   .company-rule span { display: block; position: absolute; left: 0; right: 0; border-top: 0.2mm solid #111; }
   .company-rule span:nth-child(1) { top: 0; }
   .company-rule span:nth-child(2) { top: 0.25mm; border-top-width: 0.6mm; }
   .company-rule span:nth-child(3) { top: 0.9mm; }
-  .company-header { width: max-content; max-width: 100%; margin-left: auto; margin-right: auto; table-layout: auto; }
-  .company-header .logo { transform: none; }
-  .company-identity { transform: none; }
-  .company-identity .company-name { width: 100%; text-align: center; font-weight: 900; -webkit-text-stroke: 0.45pt currentColor; }
-  .company-identity .company-description { display: block; width: 100%; font-size: 10.5pt; letter-spacing: -0.1pt; word-spacing: -0.5pt; white-space: nowrap; overflow-wrap: normal; text-align: center; }
+</style>`
+const withoutLegacyLetterheadCss = (css) => css.replace(/([^{}]+)\{[^{}]*\}/g, (rule, selector) => /\.(?:company-header|company-logo|logo|company-identity|company-name|company-description|company-meta|company-contact|company-website|company-rule)\b/.test(selector) ? '' : rule)
+const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${withoutLegacyLetterheadCss(css)}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .invoice-page .items .summary td[colspan="4"] { border: 0; }
   .invoice-info .label, .invoice-info .right-label { width: 14%; }
   .invoice-info .colon { width: 1%; }
@@ -168,18 +164,18 @@ const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${
 const lineTotal = (item) => Number(item.total ?? Number(item.quantity || 0) * Number(item.price || 0))
 const itemSubtotal = (items) => items.reduce((sum, item) => sum + lineTotal(item), 0)
 
-function header(company, logo) {
+function companyLetterhead(company, logo) {
   return `<header>
-    <table class="company-header"><tr>
-      <td class="company-logo">${logo ? `<img class="logo" src="${h(logo)}" alt="Logo perusahaan">` : ''}</td>
-      <td class="company-identity">
+    <div class="company-header">
+      <div class="company-logo">${logo ? `<img class="logo" src="${h(logo)}" alt="Logo perusahaan">` : ''}</div>
+      <div class="company-identity">
         <div class="company-name">${h(companyName(company.name))}</div>
         <div class="company-description">${h(company.description)}</div>
         <div class="company-meta">SK Menkumham ${h(company.legal_number)} | NIB : ${h(company.business_number)}</div>
         <div class="company-meta company-contact">${company.contactLabel || 'Contact'} : ${h(company.phone)} | Email : <a href="mailto:${h(company.email)}">${h(company.email)}</a></div>
         <div class="company-website">Website : <a href="https://${h(company.website)}">${h(company.website)}</a></div>
-      </td>
-    </tr></table>
+      </div>
+    </div>
     <div class="company-rule"><span></span><span></span><span></span></div>
   </header>`
 }
@@ -284,7 +280,7 @@ export function documentPdf(document, company, fileName = '') {
     ? agreementTerms(document.paymentTerms, 'Keterangan:')
     : `<div class="terms"><div class="terms-title">Keterangan:</div><div class="term-line">&bull; &nbsp;Pembayaran Ditransfer Melalui Bank ${h(company.bank_name)}</div><div class="term-line">&bull; &nbsp;No. Rek : ${h(company.bank_account)} Atas Nama : ${h(String(company.bank_account_name || '').toUpperCase())}</div></div>`
   const body = invoice
-    ? `<section class="invoice-page">${header(company, company.logo)}
+    ? `<section class="invoice-page">${companyLetterhead(company, company.logo)}
       <h1>INVOICE</h1>
       <table class="invoice-info"><colgroup><col style="width:14%"><col style="width:1%"><col style="width:30%"><col style="width:4%"><col style="width:14%"><col style="width:1%"><col style="width:36%"></colgroup>
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="right-label">No. Invoice</td><td class="colon">:</td><td class="right-value">${h(document.number)}</td></tr>
@@ -298,7 +294,7 @@ export function documentPdf(document, company, fileName = '') {
       ${invoiceTerms}
       <div class="invoice-signature-placement"><div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div></div>
       </section>`
-    : `<section class="document-page quotation-document${hasAdjustments ? ' has-adjustments' : ''}">${header(company, company.logo)}
+    : `<section class="document-page quotation-document${hasAdjustments ? ' has-adjustments' : ''}">${companyLetterhead(company, company.logo)}
       <h1>QUOTATION</h1>
       <table class="recipient"><colgroup><col style="width:14%"><col style="width:1%"><col style="width:31%"><col style="width:2%"><col style="width:10%"><col style="width:1%"><col style="width:41%"></colgroup>
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="label right-label">Email</td><td class="colon right-colon">:</td><td class="value right-value">${h(document.email)}</td></tr>
@@ -370,7 +366,7 @@ function companyStatementName(value) {
 }
 
 export function receiptPdf(receipt, invoice, company, fileName = '') {
-  const body = `<section class="receipt-page">${header(company, company.logo)}
+  const body = `<section class="receipt-page">${companyLetterhead(company, company.logo)}
     <h1>KWITANSI</h1>
     <table class="receipt-details">
       <tr><td class="label">Nomor Kwitansi</td><td class="colon">:</td><td class="value">${h(receipt.number)}</td></tr>
