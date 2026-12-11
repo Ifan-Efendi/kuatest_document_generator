@@ -76,7 +76,7 @@ const quotationPaginationCss = `<style>
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
-  .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; min-height: ${quotationPdfLayout.SIGNATURE_RESERVED_HEIGHT_PT}pt; break-inside: avoid; page-break-inside: avoid; }
+  .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
 </style>`
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
@@ -248,7 +248,7 @@ export function documentPdf(document, company, fileName = '') {
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:33.5%"><col style="width:8%"><col style="width:8%"><col style="width:23%"><col style="width:23%"></colgroup>
         <thead><tr><th>No</th><th>Deskripsi</th><th>Jumlah</th><th>Satuan</th><th>Harga</th><th>Total</th></tr></thead><tbody>${invoiceRows(document)}</tbody></table>
       ${invoiceTerms}
-      <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
+      <div class="invoice-signature-placement"><div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div></div>
       </section>`
     : `<section class="document-page quotation-document${hasAdjustments ? ' has-adjustments' : ''}">${header(company, company.logo)}
       <h1>QUOTATION</h1>
