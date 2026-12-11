@@ -28,12 +28,25 @@ export async function measureQuotationFlow(page) {
     const rows = Array.from(documentPage.querySelectorAll('.items tbody tr'))
     const summaryGroup = documentPage.querySelector('.items .quotation-summary-group')
     const signature = documentPage.querySelector('.quotation-signature-placement, .invoice-signature-placement')
+    const signatureBottomAnchor = quotationDocument
+      ? signature?.querySelector('.signature-note') || signature
+      : signature
     const closing = documentPage.querySelector('.closing')
     const contentHeightPt = quotationDocument ? layout.PAGE_CONTENT_HEIGHT_PT : layout.INVOICE_CONTENT_HEIGHT_PT
     const rectHeightPt = (element) => element ? element.getBoundingClientRect().height * pxToPt : 0
-    const signatureBottomPt = signature
-      ? (signature.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
+    const getSignatureBottomPt = () => signatureBottomAnchor
+      ? (signatureBottomAnchor.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
       : null
+    let signatureBottomPt = getSignatureBottomPt()
+    let signatureCompactionLevel = 0
+    while (quotationDocument && signatureBottomPt !== null && signatureBottomPt > contentHeightPt
+      && signatureCompactionLevel < layout.SIGNATURE_COMPACTION_LEVELS.length) {
+      signatureCompactionLevel += 1
+      const compactClass = `quotation-compact-level-${signatureCompactionLevel}`
+      quotationDocument.classList.add(compactClass)
+      signature.classList.add(compactClass)
+      signatureBottomPt = getSignatureBottomPt()
+    }
     const closingToSignatureGapPt = closing && signature
       ? (signature.getBoundingClientRect().top - closing.getBoundingClientRect().bottom) * pxToPt
       : null
@@ -57,6 +70,7 @@ export async function measureQuotationFlow(page) {
       signatureFitsOnFreshPage: Math.max(rectHeightPt(signature), layout.SIGNATURE_BLOCK_HEIGHT_PT) <= contentHeightPt,
       signatureBottomPt,
       signatureFitsOnFirstPage,
+      signatureCompactionLevel,
       closingToSignatureGapPt,
       contentBottomPt: layout.CONTENT_BOTTOM_PT,
     }

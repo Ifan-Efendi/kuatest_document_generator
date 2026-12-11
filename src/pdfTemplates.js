@@ -18,7 +18,16 @@ const SIGNATURE_GAP_CM = 0.54
 const SIGNATURE_BLOCK_HEIGHT_PT = 127
 const SIGNATURE_RENDER_TOLERANCE_CM = 0.5
 const SIGNATURE_RESERVED_HEIGHT_PT = SIGNATURE_BLOCK_HEIGHT_PT + SIGNATURE_RENDER_TOLERANCE_CM * POINTS_PER_CM
-const FOOTER_GAP_CM = 1
+const FOOTER_GAP_CM = 0.5
+const SIGNATURE_FLOW_COMPRESSION_MM = 8
+const QUOTATION_TERMS_TOP_GAP_MM = 3
+const QUOTATION_TERMS_SECTION_GAP_MM = 0
+const QUOTATION_CLOSING_GAP_MM = 0
+const SIGNATURE_COMPACTION_LEVELS = Object.freeze([
+  { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 1 },
+  { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 0 },
+  { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 0 },
+])
 const FOOTER_BOX_HEIGHT_MM = 20
 const FOOTER_TEXT_BOTTOM_PADDING_MM = 1
 const FOOTER_ADDRESS_LINE_HEIGHT_MM = 5
@@ -53,6 +62,7 @@ export const quotationPdfLayout = Object.freeze({
   PAGE_CONTENT_HEIGHT_PT,
   PAGE_CONTENT_HEIGHT_MM,
   SIGNATURE_GAP_CM,
+  SIGNATURE_FLOW_COMPRESSION_MM,
   SIGNATURE_GAP_PT,
   SIGNATURE_BLOCK_HEIGHT_PT,
   SIGNATURE_RENDER_TOLERANCE_CM,
@@ -67,6 +77,10 @@ export const quotationPdfLayout = Object.freeze({
   FOOTER_TEXT_BOTTOM_PADDING_MM,
   FOOTER_ADDRESS_LINE_HEIGHT_MM,
   SIGNATURE_MAX_BOTTOM_PT,
+  QUOTATION_TERMS_TOP_GAP_MM,
+  QUOTATION_TERMS_SECTION_GAP_MM,
+  QUOTATION_CLOSING_GAP_MM,
+  SIGNATURE_COMPACTION_LEVELS,
 })
 const quotationPaginationCss = `<style>
   @page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; }
@@ -75,12 +89,34 @@ const quotationPaginationCss = `<style>
   .quotation-document .items tbody { break-inside: auto; page-break-inside: auto; }
   .quotation-document .items tr { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .items .quotation-summary-group { break-inside: avoid; page-break-inside: avoid; }
+  .quotation-document:not(.has-adjustments) .items + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_TOP_GAP_MM}mm; }
+  .quotation-document.has-adjustments .items + .terms { margin-top: 0; }
+  .quotation-document .terms + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_SECTION_GAP_MM}mm; }
+  .quotation-document .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
+  .quotation-document.has-adjustments .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
+  .quotation-document .quotation-closing-signature { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement.keep-signature-on-current-page { break-before: avoid-page !important; page-break-before: avoid !important; }
+  .quotation-document .quotation-signature-placement .signature-note { margin-bottom: -${quotationPdfLayout.SIGNATURE_FLOW_COMPRESSION_MM}mm; }
   .quotation-document .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
+  .quotation-document.quotation-compact-level-1 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[0].termsTopGapMm}mm !important; }
+  .quotation-document.quotation-compact-level-2 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[1].termsTopGapMm}mm !important; }
+  .quotation-document.quotation-compact-level-3 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[2].termsTopGapMm}mm !important; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-1 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[0].placementGapMm}mm !important; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-2 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[1].placementGapMm}mm !important; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-3 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[2].placementGapMm}mm !important; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-1 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[0].customerSpaceMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-2 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[1].customerSpaceMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-3 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[2].customerSpaceMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-1 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[0].signatureArtMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-2 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[1].signatureArtMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-3 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[2].signatureArtMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-1 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[0].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[0].stampMaxWidthMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-2 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[1].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[1].stampMaxWidthMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-3 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[2].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[2].stampMaxWidthMm}mm; }
 </style>`
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 const sharedLetterheadCss = `<style>
@@ -264,9 +300,9 @@ export function documentPdf(document, company, fileName = '') {
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:28%"><col style="width:15.5%"><col style="width:6%"><col style="width:6%"><col style="width:20%"><col style="width:20%"></colgroup>
         <thead><tr><th>No</th><th>Nama Alat</th><th>Spesifikasi</th><th colspan="2">Quantity</th><th>Harga</th><th>Total</th></tr></thead>${quoteRows(document)}</table>
       ${agreementTerms(document.workConditions, 'Kondisi Perjanjian Kerja :')}${agreementTerms(document.paymentTerms, 'Cara Pembayaran :')}
-      <p class="closing">Demikian penawaran ini kami sampaikan. Atas kepercayaan dan kerjasamanya yang baik kami ucapkan terimakasih</p>
+      <div class="quotation-closing-signature"><p class="closing">Demikian penawaran ini kami sampaikan. Atas kepercayaan dan kerjasamanya yang baik kami ucapkan terimakasih</p>
       <div class="quotation-signature-placement"><div class="signatures"><div class="signature"><div class="signature-title">Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-space"></div><div class="signatory-name">${h(company.signatory_name || company.name)}</div></div>
-      <div class="signature"><div class="signature-title">Konfirmasi Persetujuan Customer</div><div class="customer-sign-space"></div><div class="customer-signatory-line">(..................................)</div><div class="signature-note">Note : Mohon ditanda tangan, stempel / Email jika disetujui atau kirim PO.</div></div></div></div>
+      <div class="signature"><div class="signature-title">Konfirmasi Persetujuan Customer</div><div class="customer-sign-space"></div><div class="customer-signatory-line">(..................................)</div><div class="signature-note">Note : Mohon ditanda tangan, stempel / Email jika disetujui atau kirim PO.</div></div></div></div></div>
       </section>${equipmentPages(document)}`
 
   const pdfTitle = fileName || `${document.number}.pdf`
