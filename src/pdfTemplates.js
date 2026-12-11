@@ -30,6 +30,7 @@ const SIGNATURE_GAP_PT = SIGNATURE_GAP_CM * POINTS_PER_CM
 const FOOTER_GAP_PT = FOOTER_GAP_CM * POINTS_PER_CM
 const CONTENT_BOTTOM_PT = FOOTER_TOP_PT - FOOTER_GAP_PT
 const CONTENT_BOTTOM_MARGIN_MM = (PAGE_HEIGHT_PT - CONTENT_BOTTOM_PT) / POINTS_PER_MM
+const INVOICE_CONTENT_HEIGHT_PT = PAGE_HEIGHT_PT - (PAGE_TOP_MARGIN_MM + 20) * POINTS_PER_MM
 const QUOTATION_FOOTER_BOX_HEIGHT_MM = CONTENT_BOTTOM_MARGIN_MM
 const QUOTATION_FOOTER_TRANSPARENT_RATIO = 100 - (FOOTER_HEIGHT_PT / (QUOTATION_FOOTER_BOX_HEIGHT_MM * POINTS_PER_MM)) * 100
 const QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM = (FOOTER_HEIGHT_PT / POINTS_PER_MM - 2 * FOOTER_ADDRESS_LINE_HEIGHT_MM) / 2
@@ -48,6 +49,7 @@ export const quotationPdfLayout = Object.freeze({
   FOOTER_HEIGHT_PT,
   CONTENT_BOTTOM_PT,
   CONTENT_BOTTOM_MARGIN_MM,
+  INVOICE_CONTENT_HEIGHT_PT,
   PAGE_CONTENT_HEIGHT_PT,
   PAGE_CONTENT_HEIGHT_MM,
   SIGNATURE_GAP_CM,
@@ -77,6 +79,7 @@ const quotationPaginationCss = `<style>
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
+  .quotation-signature-placement.keep-signature-on-current-page { break-before: avoid-page !important; page-break-before: avoid !important; }
   .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
 </style>`
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`

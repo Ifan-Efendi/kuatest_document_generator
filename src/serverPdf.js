@@ -20,30 +20,43 @@ export function pdfPayloadHtml(payload) {
 
 export async function measureQuotationFlow(page) {
   return page.evaluate((layout) => {
-    const documentPage = document.querySelector('.quotation-document')
+    const quotationDocument = document.querySelector('.quotation-document')
+    const documentPage = quotationDocument || document.querySelector('.invoice-page')
     if (!documentPage) return { measured: false, itemRows: [], summaryHeightPt: 0, signatureHeightPt: 0 }
 
     const pxToPt = 1 / layout.CSS_PIXELS_PER_PT
     const rows = Array.from(documentPage.querySelectorAll('.items tbody tr'))
     const summaryGroup = documentPage.querySelector('.items .quotation-summary-group')
-    const signature = documentPage.querySelector('.quotation-signature-placement')
+    const signature = documentPage.querySelector('.quotation-signature-placement, .invoice-signature-placement')
     const closing = documentPage.querySelector('.closing')
+    const contentHeightPt = quotationDocument ? layout.PAGE_CONTENT_HEIGHT_PT : layout.INVOICE_CONTENT_HEIGHT_PT
     const rectHeightPt = (element) => element ? element.getBoundingClientRect().height * pxToPt : 0
+    const signatureBottomPt = signature
+      ? (signature.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
+      : null
     const closingToSignatureGapPt = closing && signature
       ? (signature.getBoundingClientRect().top - closing.getBoundingClientRect().bottom) * pxToPt
       : null
+
+    const signatureFitsOnFirstPage = signatureBottomPt !== null
+      && signatureBottomPt <= contentHeightPt
+    if (signatureFitsOnFirstPage) {
+      signature.classList.add('keep-signature-on-current-page')
+    }
 
     return {
       measured: true,
       itemRows: rows.map((row, index) => ({
         index: index + 1,
         heightPt: rectHeightPt(row),
-        fitsOnFreshPage: rectHeightPt(row) <= layout.PAGE_CONTENT_HEIGHT_PT,
+        fitsOnFreshPage: rectHeightPt(row) <= contentHeightPt,
         isSummary: row.closest('.quotation-summary-group') !== null,
       })),
       summaryHeightPt: rectHeightPt(summaryGroup),
       signatureHeightPt: Math.max(rectHeightPt(signature), layout.SIGNATURE_BLOCK_HEIGHT_PT),
-      signatureFitsOnFreshPage: Math.max(rectHeightPt(signature), layout.SIGNATURE_BLOCK_HEIGHT_PT) <= layout.PAGE_CONTENT_HEIGHT_PT,
+      signatureFitsOnFreshPage: Math.max(rectHeightPt(signature), layout.SIGNATURE_BLOCK_HEIGHT_PT) <= contentHeightPt,
+      signatureBottomPt,
+      signatureFitsOnFirstPage,
       closingToSignatureGapPt,
       contentBottomPt: layout.CONTENT_BOTTOM_PT,
     }
@@ -64,7 +77,8 @@ export async function renderPdfPayload(payload, launchOptions) {
     const page = await browser.newPage()
     page.setDefaultNavigationTimeout(15_000)
     const isQuotation = payload.document?.type === 'quotation'
-    await page.setJavaScriptEnabled(isQuotation)
+    const isDocument = ['quotation', 'invoice'].includes(payload.document?.type)
+    await page.setJavaScriptEnabled(isDocument)
     await page.setRequestInterception(true)
     page.on('request', (outgoing) => {
       const url = outgoing.url()
@@ -74,7 +88,7 @@ export async function renderPdfPayload(payload, launchOptions) {
 
     await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 15_000 })
     await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete), { timeout: 5_000 }).catch(() => {})
-    if (isQuotation) {
+    if (isDocument) {
       await page.emulateMediaType('print')
       await measureQuotationFlow(page)
     }
