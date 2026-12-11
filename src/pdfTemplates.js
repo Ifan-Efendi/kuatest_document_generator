@@ -25,6 +25,7 @@ const QUOTATION_TERMS_TOP_GAP_MM = 3
 const QUOTATION_TERMS_TITLE_GAP_MM = 0.8
 const QUOTATION_TERMS_SECTION_GAP_MM = 4.5
 const QUOTATION_CLOSING_GAP_MM = 3
+const QUOTATION_PAYMENT_CLOSING_SHIFT_MM = 2
 const SIGNATURE_COMPACTION_LEVELS = Object.freeze([
   { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 1 },
   { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 0 },
@@ -84,6 +85,7 @@ export const quotationPdfLayout = Object.freeze({
   QUOTATION_TERMS_TITLE_GAP_MM,
   QUOTATION_TERMS_SECTION_GAP_MM,
   QUOTATION_CLOSING_GAP_MM,
+  QUOTATION_PAYMENT_CLOSING_SHIFT_MM,
   SIGNATURE_COMPACTION_LEVELS,
 })
 const quotationPaginationCss = `<style>
@@ -97,8 +99,10 @@ const quotationPaginationCss = `<style>
   .quotation-document.has-adjustments .items + .terms { margin-top: 0; }
   .quotation-document .terms + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_SECTION_GAP_MM}mm; }
   .quotation-document .terms-title { margin-bottom: ${quotationPdfLayout.QUOTATION_TERMS_TITLE_GAP_MM}mm; }
+  .quotation-document .payment-terms { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
   .quotation-document .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
   .quotation-document.has-adjustments .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
+  .quotation-document .closing { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
   .quotation-document .quotation-closing-signature { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
@@ -265,10 +269,10 @@ function invoiceRows(document) {
 
 const equipmentPages = (document) => (document.items || []).filter((item) => item.image).map((item) => `<section class="equipment-page"><img src="${h(item.image)}" alt="Gambar alat"></section>`).join('')
 
-function agreementTerms(value, title) {
+function agreementTerms(value, title, className = '') {
   if (!String(value || '').trim()) return ''
   const lines = String(value).split(/\r\n|\r|\n/).map((line) => line.trim().replace(/^-\s*/, '')).filter(Boolean)
-  return lines.length ? `<div class="terms"><div class="terms-title">${title}</div>${lines.map((line) => `<div class="term-line">&bull; &nbsp;${h(line)}</div>`).join('')}</div>` : ''
+  return lines.length ? `<div class="terms${className ? ` ${className}` : ''}"><div class="terms-title">${title}</div>${lines.map((line) => `<div class="term-line">&bull; &nbsp;${h(line)}</div>`).join('')}</div>` : ''
 }
 
 export function documentPdf(document, company, fileName = '') {
@@ -304,7 +308,7 @@ export function documentPdf(document, company, fileName = '') {
       </table>
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:28%"><col style="width:15.5%"><col style="width:6%"><col style="width:6%"><col style="width:20%"><col style="width:20%"></colgroup>
         <thead><tr><th>No</th><th>Nama Alat</th><th>Spesifikasi</th><th colspan="2">Quantity</th><th>Harga</th><th>Total</th></tr></thead>${quoteRows(document)}</table>
-      ${agreementTerms(document.workConditions, 'Kondisi Perjanjian Kerja :')}${agreementTerms(document.paymentTerms, 'Cara Pembayaran :')}
+      ${agreementTerms(document.workConditions, 'Kondisi Perjanjian Kerja :')}${agreementTerms(document.paymentTerms, 'Cara Pembayaran :', 'payment-terms')}
       <div class="quotation-closing-signature"><p class="closing">Demikian penawaran ini kami sampaikan. Atas kepercayaan dan kerjasamanya yang baik kami ucapkan terimakasih</p>
       <div class="quotation-signature-placement"><div class="signatures"><div class="signature"><div class="signature-title">Hormat kami,</div><div class="signature-art">${signImages(company, document)}</div><div class="signatory-space"></div><div class="signatory-name">${h(company.signatory_name || company.name)}</div></div>
       <div class="signature"><div class="signature-title">Konfirmasi Persetujuan Customer</div><div class="customer-sign-space"></div><div class="customer-signatory-line">(..................................)</div><div class="signature-note">Note : Mohon ditanda tangan, stempel / Email jika disetujui atau kirim PO.</div></div></div></div></div>
