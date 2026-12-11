@@ -28,11 +28,14 @@ export async function measureQuotationFlow(page) {
     const rows = Array.from(documentPage.querySelectorAll('.items tbody tr'))
     const summaryGroup = documentPage.querySelector('.items .quotation-summary-group')
     const signature = documentPage.querySelector('.quotation-signature-placement, .invoice-signature-placement')
+    const signatureBottomAnchor = quotationDocument
+      ? signature?.querySelector('.signature-note') || signature
+      : signature
     const closing = documentPage.querySelector('.closing')
     const contentHeightPt = quotationDocument ? layout.PAGE_CONTENT_HEIGHT_PT : layout.INVOICE_CONTENT_HEIGHT_PT
     const rectHeightPt = (element) => element ? element.getBoundingClientRect().height * pxToPt : 0
-    const signatureBottomPt = signature
-      ? (signature.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
+    const signatureBottomPt = signatureBottomAnchor
+      ? (signatureBottomAnchor.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
       : null
     const closingToSignatureGapPt = closing && signature
       ? (signature.getBoundingClientRect().top - closing.getBoundingClientRect().bottom) * pxToPt
