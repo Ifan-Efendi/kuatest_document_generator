@@ -75,7 +75,6 @@ const quotationPaginationCss = `<style>
   .quotation-document .items tbody { break-inside: auto; page-break-inside: auto; }
   .quotation-document .items tr { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .items .quotation-summary-group { break-inside: avoid; page-break-inside: avoid; }
-  .quotation-document:not(.has-adjustments) .items + .terms { margin-top: 3mm; }
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
