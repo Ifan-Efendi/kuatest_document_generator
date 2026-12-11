@@ -80,7 +80,7 @@ const quotationPaginationCss = `<style>
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement.keep-signature-on-current-page { break-before: avoid-page !important; page-break-before: avoid !important; }
-  .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
+  .quotation-document .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
 </style>`
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 const sharedLetterheadCss = `<style>
