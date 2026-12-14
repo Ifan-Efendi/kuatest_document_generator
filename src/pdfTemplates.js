@@ -20,7 +20,7 @@ const SIGNATURE_RENDER_TOLERANCE_CM = 0.5
 const SIGNATURE_RESERVED_HEIGHT_PT = SIGNATURE_BLOCK_HEIGHT_PT + SIGNATURE_RENDER_TOLERANCE_CM * POINTS_PER_CM
 const FOOTER_GAP_CM = 0.5
 const SIGNATURE_FLOW_COMPRESSION_MM = 8
-const SIGNATURE_FLOW_RESERVE_MM = 10
+const SIGNATURE_FLOW_RESERVE_MM = 8.5
 const QUOTATION_TERMS_TOP_GAP_MM = 5
 const QUOTATION_TERMS_TITLE_GAP_MM = 0.8
 const QUOTATION_TERMS_SECTION_GAP_MM = 4.5
@@ -30,6 +30,7 @@ const SIGNATURE_COMPACTION_LEVELS = Object.freeze([
   { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 4 },
   { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 4 },
   { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 4 },
+  { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 3, termsSectionGapMm: 3, closingGapMm: 2 },
 ])
 const FOOTER_BOX_HEIGHT_MM = 20
 const FOOTER_TEXT_BOTTOM_PADDING_MM = 1
@@ -114,18 +115,26 @@ const quotationPaginationCss = `<style>
   .quotation-document.quotation-compact-level-1 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[0].termsTopGapMm}mm !important; }
   .quotation-document.quotation-compact-level-2 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[1].termsTopGapMm}mm !important; }
   .quotation-document.quotation-compact-level-3 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[2].termsTopGapMm}mm !important; }
+  .quotation-document.quotation-compact-level-4 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[3].termsTopGapMm}mm !important; }
+  .quotation-document.quotation-compact-level-4 .terms + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[3].termsSectionGapMm}mm !important; }
+  .quotation-document.quotation-compact-level-4 .closing,
+  .quotation-document.quotation-compact-level-4.has-adjustments .closing { margin-top: ${SIGNATURE_COMPACTION_LEVELS[3].closingGapMm}mm !important; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-1 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[0].placementGapMm}mm !important; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-2 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[1].placementGapMm}mm !important; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-3 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[2].placementGapMm}mm !important; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-4 { margin-top: ${SIGNATURE_COMPACTION_LEVELS[3].placementGapMm}mm !important; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-1 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[0].customerSpaceMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-2 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[1].customerSpaceMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-3 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[2].customerSpaceMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-4 .customer-sign-space { height: ${SIGNATURE_COMPACTION_LEVELS[3].customerSpaceMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-1 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[0].signatureArtMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-2 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[1].signatureArtMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-3 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[2].signatureArtMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-4 .signature-art { height: ${SIGNATURE_COMPACTION_LEVELS[3].signatureArtMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-1 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[0].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[0].stampMaxWidthMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-2 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[1].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[1].stampMaxWidthMm}mm; }
   .quotation-document .quotation-signature-placement.quotation-compact-level-3 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[2].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[2].stampMaxWidthMm}mm; }
+  .quotation-document .quotation-signature-placement.quotation-compact-level-4 .signature-stamp-image { max-height: ${SIGNATURE_COMPACTION_LEVELS[3].stampMaxHeightMm}mm; max-width: ${SIGNATURE_COMPACTION_LEVELS[3].stampMaxWidthMm}mm; }
 </style>`
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 const sharedLetterheadCss = `<style>
