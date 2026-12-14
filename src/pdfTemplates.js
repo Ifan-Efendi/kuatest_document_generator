@@ -21,15 +21,15 @@ const SIGNATURE_RESERVED_HEIGHT_PT = SIGNATURE_BLOCK_HEIGHT_PT + SIGNATURE_RENDE
 const FOOTER_GAP_CM = 0.5
 const SIGNATURE_FLOW_COMPRESSION_MM = 8
 const SIGNATURE_FLOW_RESERVE_MM = 10
-const QUOTATION_TERMS_TOP_GAP_MM = 3
+const QUOTATION_TERMS_TOP_GAP_MM = 5
 const QUOTATION_TERMS_TITLE_GAP_MM = 0.8
 const QUOTATION_TERMS_SECTION_GAP_MM = 4.5
 const QUOTATION_CLOSING_GAP_MM = 3
 const QUOTATION_PAYMENT_CLOSING_SHIFT_MM = 2
 const SIGNATURE_COMPACTION_LEVELS = Object.freeze([
-  { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 1 },
-  { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 0 },
-  { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 0 },
+  { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 4 },
+  { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 4 },
+  { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 4 },
 ])
 const FOOTER_BOX_HEIGHT_MM = 20
 const FOOTER_TEXT_BOTTOM_PADDING_MM = 1
@@ -96,7 +96,7 @@ const quotationPaginationCss = `<style>
   .quotation-document .items tr { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .items .quotation-summary-group { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document:not(.has-adjustments) .items + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_TOP_GAP_MM}mm; }
-  .quotation-document.has-adjustments .items + .terms { margin-top: 0; }
+  .quotation-document.has-adjustments .items + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_TOP_GAP_MM}mm; }
   .quotation-document .terms + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_SECTION_GAP_MM}mm; }
   .quotation-document .terms-title { margin-bottom: ${quotationPdfLayout.QUOTATION_TERMS_TITLE_GAP_MM}mm; }
   .quotation-document .payment-terms { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
@@ -104,6 +104,7 @@ const quotationPaginationCss = `<style>
   .quotation-document.has-adjustments .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
   .quotation-document .closing { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
   .quotation-document .quotation-closing-signature { break-inside: avoid; page-break-inside: avoid; }
+  .quotation-document.defer-closing-signature-to-next-page .quotation-closing-signature { break-before: page !important; page-break-before: always !important; }
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }

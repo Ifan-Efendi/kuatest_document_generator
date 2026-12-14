@@ -59,6 +59,8 @@ export async function measureQuotationFlow(page) {
       && signatureBottomPt + signatureFlowReservePt <= contentHeightPt
     if (signatureFitsOnFirstPage) {
       signature.classList.add('keep-signature-on-current-page')
+    } else if (quotationDocument) {
+      quotationDocument.classList.add('defer-closing-signature-to-next-page')
     }
 
     return {
