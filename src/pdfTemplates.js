@@ -104,7 +104,6 @@ const quotationPaginationCss = `<style>
   .quotation-document.has-adjustments .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
   .quotation-document .closing { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
   .quotation-document .quotation-closing-signature { break-inside: avoid; page-break-inside: avoid; }
-  .quotation-document.defer-closing-signature-to-next-page .quotation-closing-signature { break-before: page !important; page-break-before: always !important; }
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
