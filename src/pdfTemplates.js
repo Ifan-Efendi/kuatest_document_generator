@@ -19,18 +19,15 @@ const SIGNATURE_BLOCK_HEIGHT_PT = 127
 const SIGNATURE_RENDER_TOLERANCE_CM = 0.5
 const SIGNATURE_RESERVED_HEIGHT_PT = SIGNATURE_BLOCK_HEIGHT_PT + SIGNATURE_RENDER_TOLERANCE_CM * POINTS_PER_CM
 const FOOTER_GAP_CM = 0.5
-const SIGNATURE_FLOW_COMPRESSION_MM = 8
-const SIGNATURE_FLOW_RESERVE_MM = 8.5
 const QUOTATION_TERMS_TOP_GAP_MM = 5
 const QUOTATION_TERMS_TITLE_GAP_MM = 0.8
 const QUOTATION_TERMS_SECTION_GAP_MM = 4.5
 const QUOTATION_CLOSING_GAP_MM = 3
-const QUOTATION_PAYMENT_CLOSING_SHIFT_MM = 2
 const SIGNATURE_COMPACTION_LEVELS = Object.freeze([
   { placementGapMm: 3.4, customerSpaceMm: 27, signatureArtMm: 24, stampMaxHeightMm: 32, stampMaxWidthMm: 68, termsTopGapMm: 4 },
-  { placementGapMm: 1.5, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 4 },
-  { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 4 },
-  { placementGapMm: 0, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 3, termsSectionGapMm: 3, closingGapMm: 2 },
+  { placementGapMm: 3, customerSpaceMm: 24, signatureArtMm: 22, stampMaxHeightMm: 30, stampMaxWidthMm: 64, termsTopGapMm: 4 },
+  { placementGapMm: 3, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 4 },
+  { placementGapMm: 3, customerSpaceMm: 20, signatureArtMm: 20, stampMaxHeightMm: 28, stampMaxWidthMm: 60, termsTopGapMm: 3, termsSectionGapMm: 3, closingGapMm: 3 },
 ])
 const FOOTER_BOX_HEIGHT_MM = 20
 const FOOTER_TEXT_BOTTOM_PADDING_MM = 1
@@ -66,8 +63,6 @@ export const quotationPdfLayout = Object.freeze({
   PAGE_CONTENT_HEIGHT_PT,
   PAGE_CONTENT_HEIGHT_MM,
   SIGNATURE_GAP_CM,
-  SIGNATURE_FLOW_COMPRESSION_MM,
-  SIGNATURE_FLOW_RESERVE_MM,
   SIGNATURE_GAP_PT,
   SIGNATURE_BLOCK_HEIGHT_PT,
   SIGNATURE_RENDER_TOLERANCE_CM,
@@ -86,7 +81,6 @@ export const quotationPdfLayout = Object.freeze({
   QUOTATION_TERMS_TITLE_GAP_MM,
   QUOTATION_TERMS_SECTION_GAP_MM,
   QUOTATION_CLOSING_GAP_MM,
-  QUOTATION_PAYMENT_CLOSING_SHIFT_MM,
   SIGNATURE_COMPACTION_LEVELS,
 })
 const quotationPaginationCss = `<style>
@@ -100,18 +94,20 @@ const quotationPaginationCss = `<style>
   .quotation-document.has-adjustments .items + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_TOP_GAP_MM}mm; }
   .quotation-document .terms + .terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_SECTION_GAP_MM}mm; }
   .quotation-document .terms-title { margin-bottom: ${quotationPdfLayout.QUOTATION_TERMS_TITLE_GAP_MM}mm; }
-  .quotation-document .payment-terms { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
+  .quotation-document .terms.payment-terms { margin-top: ${quotationPdfLayout.QUOTATION_TERMS_SECTION_GAP_MM}mm; }
   .quotation-document .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
   .quotation-document.has-adjustments .closing { margin-top: ${quotationPdfLayout.QUOTATION_CLOSING_GAP_MM}mm; }
-  .quotation-document .closing { transform: translateY(-${quotationPdfLayout.QUOTATION_PAYMENT_CLOSING_SHIFT_MM}mm); }
   .quotation-document .quotation-closing-signature { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .terms-title { break-after: avoid; page-break-after: avoid; }
   .quotation-document .term-line { break-inside: avoid; page-break-inside: avoid; }
   .quotation-document .closing { break-inside: avoid; page-break-inside: avoid; }
   .quotation-signature-placement { margin-top: ${quotationPdfLayout.SIGNATURE_GAP_PT}pt; break-inside: avoid; page-break-inside: avoid; }
-  .quotation-signature-placement.keep-signature-on-current-page { break-before: avoid-page !important; page-break-before: avoid !important; }
-  .quotation-document .quotation-signature-placement .signature-note { margin-bottom: -${quotationPdfLayout.SIGNATURE_FLOW_COMPRESSION_MM}mm; }
+  .quotation-closing-signature.keep-closing-signature-on-current-page { break-before: avoid-page !important; page-break-before: avoid !important; }
   .quotation-document .quotation-signature-placement .signatures { position: static; left: auto; margin: 0 auto; }
+  .quotation-document .quotation-signature-placement .signature-art { top: auto; margin-top: -1mm; }
+  .quotation-document .quotation-signature-placement .signatory-name { position: static; margin-top: -7mm; }
+  .quotation-document .quotation-signature-placement .customer-signatory-line { position: static; margin-top: -6mm; }
+  .quotation-document .quotation-signature-placement .signature-note { position: static; margin-top: 1mm; }
   .quotation-document.quotation-compact-level-1 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[0].termsTopGapMm}mm !important; }
   .quotation-document.quotation-compact-level-2 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[1].termsTopGapMm}mm !important; }
   .quotation-document.quotation-compact-level-3 .items + .terms { margin-top: ${SIGNATURE_COMPACTION_LEVELS[2].termsTopGapMm}mm !important; }

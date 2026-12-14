@@ -28,22 +28,20 @@ export async function measureQuotationFlow(page) {
     const rows = Array.from(documentPage.querySelectorAll('.items tbody tr'))
     const summaryGroup = documentPage.querySelector('.items .quotation-summary-group')
     const signature = documentPage.querySelector('.quotation-signature-placement, .invoice-signature-placement')
-    const signatureBottomAnchor = quotationDocument
-      ? signature?.querySelector('.signature-note') || signature
-      : signature
+    const closingSignatureGroup = quotationDocument
+      ? quotationDocument.querySelector('.quotation-closing-signature')
+      : null
     const closing = documentPage.querySelector('.closing')
     const contentHeightPt = quotationDocument ? layout.PAGE_CONTENT_HEIGHT_PT : layout.INVOICE_CONTENT_HEIGHT_PT
-    const signatureFlowReservePt = quotationDocument
-      ? layout.SIGNATURE_FLOW_RESERVE_MM * layout.POINTS_PER_CM / 10
-      : 0
     const rectHeightPt = (element) => element ? element.getBoundingClientRect().height * pxToPt : 0
-    const getSignatureBottomPt = () => signatureBottomAnchor
-      ? (signatureBottomAnchor.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
+    const signatureFlowGroup = closingSignatureGroup || signature
+    const getSignatureBottomPt = () => signatureFlowGroup
+      ? (signatureFlowGroup.getBoundingClientRect().bottom - documentPage.getBoundingClientRect().top) * pxToPt
       : null
     let signatureBottomPt = getSignatureBottomPt()
     let signatureCompactionLevel = 0
     while (quotationDocument && signatureBottomPt !== null
-      && signatureBottomPt + signatureFlowReservePt > contentHeightPt
+      && signatureBottomPt > contentHeightPt
       && signatureCompactionLevel < layout.SIGNATURE_COMPACTION_LEVELS.length) {
       signatureCompactionLevel += 1
       const compactClass = `quotation-compact-level-${signatureCompactionLevel}`
@@ -56,9 +54,9 @@ export async function measureQuotationFlow(page) {
       : null
 
     const signatureFitsOnFirstPage = signatureBottomPt !== null
-      && signatureBottomPt + signatureFlowReservePt <= contentHeightPt
-    if (signatureFitsOnFirstPage) {
-      signature.classList.add('keep-signature-on-current-page')
+      && signatureBottomPt <= contentHeightPt
+    if (signatureFitsOnFirstPage && closingSignatureGroup) {
+      closingSignatureGroup.classList.add('keep-closing-signature-on-current-page')
     }
 
     return {
@@ -76,6 +74,7 @@ export async function measureQuotationFlow(page) {
       signatureFitsOnFirstPage,
       signatureCompactionLevel,
       closingToSignatureGapPt,
+      closingSignatureHeightPt: rectHeightPt(closingSignatureGroup),
       contentBottomPt: layout.CONTENT_BOTTOM_PT,
     }
   }, quotationPdfLayout)
