@@ -272,7 +272,7 @@ function invoiceRows(document) {
       ? Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount)))
       : Math.round(grandTotal * percentage / 100 * 100) / 100
     const remaining = Math.max(0, Math.round((grandTotal - dp) * 100) / 100)
-    const label = document.billingStage === 'dp' ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')
+    const label = document.billingStage === 'dp' ? 'Tagihan Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')
     rows += `<tr class="summary"><td colspan="4"></td><td class="label">${summaryLabel(label)}</td><td class="amount">Rp ${rupiah(dp)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">${summaryLabel('Sisa Tagihan')}</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
   }
   return rows
