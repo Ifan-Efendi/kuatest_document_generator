@@ -157,6 +157,9 @@ const sharedLetterheadCss = `<style>
 const withoutLegacyLetterheadCss = (css) => css.replace(/([^{}]+)\{[^{}]*\}/g, (rule, selector) => /\.(?:company-header|company-logo|logo|company-identity|company-name|company-description|company-meta|company-contact|company-website|company-rule)\b/.test(selector) ? '' : rule)
 const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${withoutLegacyLetterheadCss(css)}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .invoice-page .items .summary td[colspan="4"] { border: 0; }
+  .invoice-page .items .summary .summary-label-content { display: grid; grid-template-columns: minmax(0, 1fr) 3mm; align-items: center; gap: 1mm; width: 100%; }
+  .invoice-page .items .summary .summary-label-text { min-width: 0; text-align: right; }
+  .invoice-page .items .summary .summary-label-colon { text-align: center; }
   .invoice-page .items .summary .settlement-payment-label { white-space: nowrap; font-size: 9pt; }
   .invoice-page .items .summary .settlement-payment-amount { font-size: 11pt; font-weight: 700; }
   .invoice-info .label, .invoice-info .right-label { width: 14%; }
@@ -245,6 +248,7 @@ function invoiceRows(document) {
   const grandTotal = Number(document.grandTotal ?? taxable + vat)
   const hasDownPayment = document.downPaymentAmount !== null && document.downPaymentAmount !== undefined && document.downPaymentAmount !== ''
   const isDp = document.billingStage === 'dp' || hasDownPayment
+  const summaryLabel = (text) => `<span class="summary-label-content"><span class="summary-label-text">${text}</span><span class="summary-label-colon">:</span></span>`
   let rows = items.map((item, index) => `<tr>
     <td class="index">${index + 1}</td>
     <td class="description"><div class="item-name">${h(item.name)}</div>${item.specification && item.specification !== 'N/A' ? `<div class="item-specification">${h(item.specification)}</div>` : ''}</td>
@@ -252,18 +256,18 @@ function invoiceRows(document) {
     <td class="amount">Rp ${rupiah(item.price)}</td><td class="amount">Rp ${rupiah(lineTotal(item))}</td>
   </tr>`).join('')
   if (shipping > 0 || discount > 0 || vat > 0) {
-    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
-    if (shipping > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">Ongkir:</td><td class="amount">Rp ${rupiah(shipping)}</td></tr>`
-    if (discount > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">Diskon:</td><td class="amount">Rp ${rupiah(discount)}</td></tr><tr class="summary emphasis"><td colspan="4"></td><td class="label">Harga Setelah Diskon:</td><td class="amount">Rp ${rupiah(taxable)}</td></tr>`
-    if (vat > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">PPN${Number(document.vatRate || 0) > 0 ? ` (${qty(document.vatRate)}%)` : ''}:</td><td class="amount">Rp ${rupiah(vat)}</td></tr>`
-    rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Grand Total:</td><td class="amount">Rp ${rupiah(grandTotal)}</td></tr>`
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label">${summaryLabel('Total')}</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
+    if (shipping > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">${summaryLabel('Ongkir')}</td><td class="amount">Rp ${rupiah(shipping)}</td></tr>`
+    if (discount > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">${summaryLabel('Diskon')}</td><td class="amount">Rp ${rupiah(discount)}</td></tr><tr class="summary emphasis"><td colspan="4"></td><td class="label">${summaryLabel('Harga Setelah Diskon')}</td><td class="amount">Rp ${rupiah(taxable)}</td></tr>`
+    if (vat > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">${summaryLabel(`PPN${Number(document.vatRate || 0) > 0 ? ` (${qty(document.vatRate)}%)` : ''}`)}</td><td class="amount">Rp ${rupiah(vat)}</td></tr>`
+    rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">${summaryLabel('Grand Total')}</td><td class="amount">Rp ${rupiah(grandTotal)}</td></tr>`
   } else {
-    rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
+    rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">${summaryLabel('Total')}</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
   }
   if (document.billingStage === 'pelunasan') {
     const downPayment = Math.min(grandTotal, Math.max(0, Number(document.originalDownPaymentAmount || 0)))
     const settlement = Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount || 0)))
-    rows += `<tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">Pembayaran Uang Muka:</td><td class="amount settlement-payment-amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">Pembayaran Pelunasan:</td><td class="amount settlement-payment-amount">Rp ${rupiah(settlement)}</td></tr>`
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">${summaryLabel('Pembayaran Uang Muka')}</td><td class="amount settlement-payment-amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">${summaryLabel('Pembayaran Pelunasan')}</td><td class="amount settlement-payment-amount">Rp ${rupiah(settlement)}</td></tr>`
   } else if (isDp) {
     const percentage = document.billingStage === 'pelunasan' ? Math.max(0, 100 - Number(document.billingPercentage || 0)) : document.billingStage === 'dp' ? Number(document.billingPercentage || 0) : 100
     const dp = hasDownPayment
@@ -271,7 +275,7 @@ function invoiceRows(document) {
       : Math.round(grandTotal * percentage / 100 * 100) / 100
     const remaining = Math.max(0, Math.round((grandTotal - dp) * 100) / 100)
     const label = document.billingStage === 'dp' ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')
-    rows += `<tr class="summary"><td colspan="4"></td><td class="label">${label}:</td><td class="amount">Rp ${rupiah(dp)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">Sisa Tagihan:</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label">${summaryLabel(label)}</td><td class="amount">Rp ${rupiah(dp)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">${summaryLabel('Sisa Tagihan')}</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
   }
   return rows
 }
