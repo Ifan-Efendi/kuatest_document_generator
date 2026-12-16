@@ -157,9 +157,7 @@ const sharedLetterheadCss = `<style>
 const withoutLegacyLetterheadCss = (css) => css.replace(/([^{}]+)\{[^{}]*\}/g, (rule, selector) => /\.(?:company-header|company-logo|logo|company-identity|company-name|company-description|company-meta|company-contact|company-website|company-rule)\b/.test(selector) ? '' : rule)
 const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${withoutLegacyLetterheadCss(css)}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .invoice-page .items .summary td[colspan="4"] { border: 0; }
-  .invoice-page .items .summary .summary-label-content { display: grid; grid-template-columns: minmax(0, 1fr) 3mm; align-items: center; gap: 1mm; width: 100%; }
-  .invoice-page .items .summary .summary-label-text { min-width: 0; text-align: right; }
-  .invoice-page .items .summary .summary-label-colon { text-align: center; }
+  .invoice-page .items .summary .label { text-align: right; }
   .invoice-page .items .summary .settlement-payment-label { white-space: nowrap; font-size: 9pt; }
   .invoice-page .items .summary .settlement-payment-amount { font-size: 11pt; font-weight: 700; }
   .invoice-info .label, .invoice-info .right-label { width: 14%; }
@@ -248,7 +246,7 @@ function invoiceRows(document) {
   const grandTotal = Number(document.grandTotal ?? taxable + vat)
   const hasDownPayment = document.downPaymentAmount !== null && document.downPaymentAmount !== undefined && document.downPaymentAmount !== ''
   const isDp = document.billingStage === 'dp' || hasDownPayment
-  const summaryLabel = (text) => `<span class="summary-label-content"><span class="summary-label-text">${text}</span><span class="summary-label-colon">:</span></span>`
+  const summaryLabel = (text) => `${text}:`
   let rows = items.map((item, index) => `<tr>
     <td class="index">${index + 1}</td>
     <td class="description"><div class="item-name">${h(item.name)}</div>${item.specification && item.specification !== 'N/A' ? `<div class="item-specification">${h(item.specification)}</div>` : ''}</td>
