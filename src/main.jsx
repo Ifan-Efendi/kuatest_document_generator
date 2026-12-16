@@ -365,6 +365,15 @@ const invoiceStatusLabel = (status) => invoiceStatusValue(status) === 'DP' ? 'Ua
 const isSettlementInvoice = (invoice) => Boolean(invoice && invoice.type === 'invoice' && (
   invoice.invoicePurpose === 'pelunasan' || invoice.billingStage === 'pelunasan' || invoice.relatedInvoiceId
 ))
+const sameInvoiceQuotation = (left, right) => {
+  if (left?.quotationId && right?.quotationId) return left.quotationId === right.quotationId
+  return Boolean(left?.quotationNumber && right?.quotationNumber
+    && left.quotationNumber === right.quotationNumber
+    && String(left.companyName || '').trim().toLowerCase() === String(right.companyName || '').trim().toLowerCase())
+}
+const hasOtherInvoiceForQuotation = (invoice, documents) => documents.some((row) => (
+  row.type === 'invoice' && row.id !== invoice?.id && sameInvoiceQuotation(invoice, row)
+))
 const invoiceStatusForDocument = (invoice) => {
   const status = invoiceStatusValue(invoice?.status)
   return isSettlementInvoice(invoice) && status === 'DP' ? 'Tagihan Penuh' : status
@@ -888,6 +897,10 @@ function App() {
 
   const startSettlementInvoice = (sourceInvoice) => {
     if (!sourceInvoice || sourceInvoice.type !== 'invoice' || sourceInvoice.billingStage !== 'dp' || isSettlementInvoice(sourceInvoice)) return
+    if (hasOtherInvoiceForQuotation(sourceInvoice, documents)) {
+      setMessage('Invoice pelunasan hanya dapat dibuat dari invoice Uang Muka pertama untuk penawaran ini.')
+      return
+    }
     const existingSettlement = documents.find((row) => row.type === 'invoice' && isSettlementInvoice(row) && (
       row.relatedInvoiceId === sourceInvoice.id || row.relatedInvoiceNumber === sourceInvoice.number
     ))
@@ -1585,6 +1598,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, on
   const settlementExists = documents.some((row) => row.type === 'invoice' && isSettlementInvoice(row) && (
     row.relatedInvoiceId === document.id || row.relatedInvoiceNumber === document.number
   ))
+  const anotherInvoiceExists = hasOtherInvoiceForQuotation(document, documents)
   const receivedForInvoice = document.type === 'invoice'
     ? receipts.filter((row) => row.invoiceId === document.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)
     : 0
@@ -1665,7 +1679,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, on
         {document.type === 'quotation' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Kondisi perjanjian kerja" className="full"><textarea rows="5" value={document.workConditions || ''} onChange={(event) => set('workConditions', event.target.value)} /></Field><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
         {document.type === 'invoice' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
       </div>
-      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button>{document.type === 'invoice' && isExisting && document.billingStage === 'dp' && !settlementInvoice && !document.relatedInvoiceId && !settlementExists && <button type="button" className="button subtle settlement-create-button" onClick={() => onCreateSettlement(document)}>Buat Invoice Pelunasan</button>}</div>
+      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button>{document.type === 'invoice' && isExisting && document.billingStage === 'dp' && !settlementInvoice && !document.relatedInvoiceId && !settlementExists && !anotherInvoiceExists && <button type="button" className="button subtle settlement-create-button" onClick={() => onCreateSettlement(document)}>Buat Invoice Pelunasan</button>}</div>
     </form>
   </div>
 }
