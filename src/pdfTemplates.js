@@ -251,14 +251,13 @@ function invoiceRows(document) {
     <td class="amount">Rp ${rupiah(item.price)}</td><td class="amount">Rp ${rupiah(lineTotal(item))}</td>
   </tr>`).join('')
   if (shipping > 0 || discount > 0 || vat > 0) {
-    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Total:</td><td class="amount">Rp ${rupiah(subtotal + shipping)}</td></tr>`
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
     if (shipping > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">Ongkir:</td><td class="amount">Rp ${rupiah(shipping)}</td></tr>`
     if (discount > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">Diskon:</td><td class="amount">Rp ${rupiah(discount)}</td></tr><tr class="summary emphasis"><td colspan="4"></td><td class="label">Harga Setelah Diskon:</td><td class="amount">Rp ${rupiah(taxable)}</td></tr>`
     if (vat > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">PPN${Number(document.vatRate || 0) > 0 ? ` (${qty(document.vatRate)}%)` : ''}:</td><td class="amount">Rp ${rupiah(vat)}</td></tr>`
     rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Grand Total:</td><td class="amount">Rp ${rupiah(grandTotal)}</td></tr>`
   } else {
-    if (document.billingStage === 'pelunasan') rows += `<tr class="summary"><td colspan="4"></td><td class="label">Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
-    rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Grand Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
+    rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
   }
   if (document.billingStage === 'pelunasan') {
     const downPayment = Math.min(grandTotal, Math.max(0, Number(document.originalDownPaymentAmount || 0)))
