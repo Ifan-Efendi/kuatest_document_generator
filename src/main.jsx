@@ -374,6 +374,11 @@ const sameInvoiceQuotation = (left, right) => {
 const hasOtherInvoiceForQuotation = (invoice, documents) => documents.some((row) => (
   row.type === 'invoice' && row.id !== invoice?.id && sameInvoiceQuotation(invoice, row)
 ))
+const activeReceiptsForInvoice = (invoice, receipts) => receipts.filter((receipt) => (
+  receipt.sendStatus !== 'Draft' && (
+    receipt.invoiceId === invoice?.id || (invoice?.number && receipt.invoiceNumber === invoice.number)
+  )
+))
 const invoiceStatusForDocument = (invoice) => {
   const status = invoiceStatusValue(invoice?.status)
   return isSettlementInvoice(invoice) && status === 'DP' ? 'Tagihan Penuh' : status
@@ -952,6 +957,10 @@ function App() {
     }
 
     const previous = documents.find((row) => row.id === docForm.id) || null
+    if (previous?.type === 'invoice' && activeReceiptsForInvoice(previous, receipts).length > 0) {
+      setMessage('Invoice terkunci karena sudah memiliki kwitansi aktif. Koreksi atau batalkan kwitansi terkait sebelum mengubah invoice.')
+      return
+    }
     const form = {
       ...docForm,
       paymentTerms: profile.role === 'director' ? docForm.paymentTerms : previous?.paymentTerms ?? docForm.paymentTerms,
@@ -1184,8 +1193,16 @@ function App() {
 
   const editDocument = async (document) => {
     setMessage('')
+    if (document.type === 'invoice' && activeReceiptsForInvoice(document, receipts).length > 0) {
+      setMessage('Invoice tidak dapat diedit karena sudah memiliki kwitansi aktif. Koreksi atau batalkan kwitansi terkait terlebih dahulu.')
+      return
+    }
     try {
     const fullDocument = await getDocumentWithAssets(document.id)
+    if (fullDocument.type === 'invoice' && activeReceiptsForInvoice(fullDocument, receipts).length > 0) {
+      setMessage('Invoice tidak dapat diedit karena sudah memiliki kwitansi aktif. Koreksi atau batalkan kwitansi terkait terlebih dahulu.')
+      return
+    }
     const defaultPhone = '+62 895-3445-73716'
     const autoNumber = fullDocument.autoNumber || (!fullDocument.number ? numberFor(fullDocument.type, fullDocument.date, documents, receipts, company.numberBaselines) : '')
     const items = normalizeDocumentItems(fullDocument.items ?? fullDocument.lineItems ?? fullDocument.products, fullDocument.id)
