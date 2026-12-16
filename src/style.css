@@ -1132,7 +1132,7 @@ html .app-shell .sidebar .brand span {
   background: #fff;
 }
 .modal:not(.settings-modal) .modal-foot .button.subtle:not(.draft-save-button):hover { background: #f6f9fd; }
-.modal:not(.settings-modal) .modal-foot .button.settlement-create-button {
+.modal:not(.settings-modal) .modal-foot .button.subtle.settlement-create-button {
   color: #fff;
   border: 1px solid #16803d;
   background: #16a34a;
@@ -1140,13 +1140,13 @@ html .app-shell .sidebar .brand span {
   font-weight: 750;
   transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
-.modal:not(.settings-modal) .modal-foot .button.settlement-create-button:hover {
+.modal:not(.settings-modal) .modal-foot .button.subtle.settlement-create-button:hover {
   color: #fff;
   background: #15803d;
   transform: translateY(-1px);
   box-shadow: 0 6px 13px rgba(22, 163, 74, .28);
 }
-.modal:not(.settings-modal) .modal-foot .button.settlement-create-button:focus-visible {
+.modal:not(.settings-modal) .modal-foot .button.subtle.settlement-create-button:focus-visible {
   outline: 3px solid rgba(34, 197, 94, .28);
   outline-offset: 2px;
 }
