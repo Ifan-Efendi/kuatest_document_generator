@@ -244,8 +244,9 @@ function invoiceRows(document) {
   const taxable = Number(document.total ?? Math.max(0, subtotal + shipping - discount))
   const vat = Number(document.vatAmount ?? taxable * Number(document.vatRate || 0) / 100)
   const grandTotal = Number(document.grandTotal ?? taxable + vat)
+  const settlementInvoice = document.invoicePurpose === 'pelunasan' || document.billingStage === 'pelunasan' || Boolean(document.relatedInvoiceId)
   const hasDownPayment = document.downPaymentAmount !== null && document.downPaymentAmount !== undefined && document.downPaymentAmount !== ''
-  const isDp = document.billingStage === 'dp' || hasDownPayment
+  const isDp = !settlementInvoice && (document.billingStage === 'dp' || hasDownPayment)
   const summaryLabel = (text) => `${text}:`
   let rows = items.map((item, index) => `<tr>
     <td class="index">${index + 1}</td>
@@ -262,12 +263,12 @@ function invoiceRows(document) {
   } else {
     rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">${summaryLabel('Total')}</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
   }
-  if (document.billingStage === 'pelunasan') {
+  if (settlementInvoice) {
     const downPayment = Math.min(grandTotal, Math.max(0, Number(document.originalDownPaymentAmount || 0)))
     const settlement = Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount || 0)))
     rows += `<tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">${summaryLabel('Pembayaran Uang Muka')}</td><td class="amount settlement-payment-amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">${summaryLabel('Pembayaran Pelunasan')}</td><td class="amount settlement-payment-amount">Rp ${rupiah(settlement)}</td></tr>`
   } else if (isDp) {
-    const percentage = document.billingStage === 'pelunasan' ? Math.max(0, 100 - Number(document.billingPercentage || 0)) : document.billingStage === 'dp' ? Number(document.billingPercentage || 0) : 100
+    const percentage = document.billingStage === 'dp' ? Number(document.billingPercentage || 0) : 100
     const dp = hasDownPayment
       ? Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount)))
       : Math.round(grandTotal * percentage / 100 * 100) / 100
@@ -301,7 +302,7 @@ export function documentPdf(document, company, fileName = '') {
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="right-label">No. Invoice</td><td class="colon">:</td><td class="right-value">${h(document.number)}</td></tr>
         <tr><td class="label">Perusahaan</td><td class="colon">:</td><td class="value">${h(document.companyName)}</td><td class="spacer"></td><td class="right-label">Tanggal Terbit</td><td class="colon">:</td><td class="right-value">${dateLong(document.date)}</td></tr>
         <tr><td class="label">No. PO/QUO</td><td class="colon">:</td><td class="value">${h(document.quotationNumber || '-')}</td><td class="spacer"></td><td class="right-label">Jatuh Tempo</td><td class="colon">:</td><td class="right-value">${dateLong(document.dueDate)}</td></tr>
-        <tr><td class="label">Jenis Tagihan</td><td class="colon">:</td><td class="value">${document.billingStage === 'dp' ? 'Uang Muka' : document.billingStage === 'pelunasan' ? 'Pelunasan' : h(document.billingLabel || 'Tagihan Penuh')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>
+        <tr><td class="label">Jenis Tagihan</td><td class="colon">:</td><td class="value">${document.invoicePurpose === 'pelunasan' || document.billingStage === 'pelunasan' || document.relatedInvoiceId ? 'Pelunasan' : document.billingStage === 'dp' ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>
         <tr class="address"><td class="label">Alamat</td><td class="colon">:</td><td class="value" colspan="5">${h(document.address || '-')}</td></tr>
       </table>
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:33.5%"><col style="width:8%"><col style="width:8%"><col style="width:23%"><col style="width:23%"></colgroup>
@@ -355,10 +356,11 @@ export const amountInWords = (amount) => {
 
 export function paymentPurpose(invoice) {
   if (!invoice) return 'Pilih invoice terlebih dahulu.'
-  const stage = invoice.billingStage === 'dp'
+  const settlementInvoice = invoice.invoicePurpose === 'pelunasan' || invoice.billingStage === 'pelunasan' || Boolean(invoice.relatedInvoiceId)
+  const stage = settlementInvoice
+    ? 'Pembayaran Pelunasan Alat/Barang'
+    : invoice.billingStage === 'dp'
     ? 'Pembayaran Uang Muka Alat/Barang'
-    : invoice.billingStage === 'pelunasan'
-      ? 'Pembayaran Pelunasan Alat/Barang'
       : invoice.billingStage === 'penuh'
         ? 'Pembayaran Penuh Alat/Barang'
         : 'Pembayaran Invoice'

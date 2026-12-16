@@ -312,12 +312,10 @@ const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) *
 function invoiceDueAmount(invoice) {
   const total = docTotal(invoice)
   const configuredAmount = Number(invoice.downPaymentAmount)
-  if (invoice.billingStage === 'dp') {
-    return Math.min(total, Math.max(0, configuredAmount > 0 ? configuredAmount : roundMoney(total * Number(invoice.billingPercentage || 50) / 100)))
-  }
-  if (invoice.billingStage === 'pelunasan') {
+  if (isSettlementInvoice(invoice)) {
     return Math.min(total, Math.max(0, configuredAmount > 0 ? configuredAmount : roundMoney(total * (100 - Number(invoice.billingPercentage || 50)) / 100)))
   }
+  if (invoice.billingStage === 'dp') return Math.min(total, Math.max(0, configuredAmount > 0 ? configuredAmount : roundMoney(total * Number(invoice.billingPercentage || 50) / 100)))
   return total
 }
 const formatAmount = (value) => {
@@ -364,6 +362,13 @@ const invoiceStatusValue = (status) => {
   return invoiceStatuses.includes(status) ? status : 'Tagihan Penuh'
 }
 const invoiceStatusLabel = (status) => invoiceStatusValue(status) === 'DP' ? 'Uang Muka' : invoiceStatusValue(status)
+const isSettlementInvoice = (invoice) => Boolean(invoice && invoice.type === 'invoice' && (
+  invoice.invoicePurpose === 'pelunasan' || invoice.billingStage === 'pelunasan' || invoice.relatedInvoiceId
+))
+const invoiceStatusForDocument = (invoice) => {
+  const status = invoiceStatusValue(invoice?.status)
+  return isSettlementInvoice(invoice) && status === 'DP' ? 'Tagihan Penuh' : status
+}
 
 function newDocument(type, quotation = null, documents = [], receipts = [], baselines = {}) {
   const date = today()
@@ -829,8 +834,8 @@ function App() {
       return String(b.number || '').localeCompare(String(a.number || ''), 'id-ID', { numeric: true })
     })
     return orderedItems.filter((row) => {
-      const searchable = (row.number + ' ' + (row.companyName || row.receivedFrom || '') + ' ' + (page === 'invoice' ? invoiceStatusLabel(row.status) : row.status || '')).toLowerCase()
-      const rowStatus = page === 'receipt' ? row.sendStatus || 'Belum Dikirim' : page === 'invoice' ? invoiceStatusValue(row.status) : row.status || 'Draft'
+      const searchable = (row.number + ' ' + (row.companyName || row.receivedFrom || '') + ' ' + (page === 'invoice' ? invoiceStatusLabel(invoiceStatusForDocument(row)) : row.status || '')).toLowerCase()
+      const rowStatus = page === 'receipt' ? row.sendStatus || 'Belum Dikirim' : page === 'invoice' ? invoiceStatusForDocument(row) : row.status || 'Draft'
       const matchesStatus = filters.status === 'all' || rowStatus === filters.status
       return searchable.includes(filters.query.toLowerCase()) && matchesDatePeriod(row.date, filters.period, filters.date) && matchesStatus
     })
@@ -848,9 +853,9 @@ function App() {
     const invoices = documents.filter((row) => row.type === 'invoice')
     return {
       total: invoices.length,
-      unpaid: invoices.filter((row) => invoiceStatusValue(row.status) === 'Tagihan Penuh').length,
-      dp: invoices.filter((row) => invoiceStatusValue(row.status) === 'DP').length,
-      paid: invoices.filter((row) => invoiceStatusValue(row.status) === 'Lunas').length,
+      unpaid: invoices.filter((row) => invoiceStatusForDocument(row) === 'Tagihan Penuh').length,
+      dp: invoices.filter((row) => invoiceStatusForDocument(row) === 'DP').length,
+      paid: invoices.filter((row) => invoiceStatusForDocument(row) === 'Lunas').length,
     }
   }, [documents])
   const receiptStats = useMemo(() => ({
@@ -882,8 +887,10 @@ function App() {
   }
 
   const startSettlementInvoice = (sourceInvoice) => {
-    if (!sourceInvoice || sourceInvoice.type !== 'invoice' || sourceInvoice.billingStage !== 'dp') return
-    const existingSettlement = documents.find((row) => row.type === 'invoice' && row.relatedInvoiceId === sourceInvoice.id)
+    if (!sourceInvoice || sourceInvoice.type !== 'invoice' || sourceInvoice.billingStage !== 'dp' || isSettlementInvoice(sourceInvoice)) return
+    const existingSettlement = documents.find((row) => row.type === 'invoice' && isSettlementInvoice(row) && (
+      row.relatedInvoiceId === sourceInvoice.id || row.relatedInvoiceNumber === sourceInvoice.number
+    ))
     if (existingSettlement) {
       setMessage(`Invoice pelunasan ${existingSettlement.number} sudah dibuat.`)
       return
@@ -905,6 +912,7 @@ function App() {
       date,
       dueDate: '',
       status: 'Tagihan Penuh',
+      invoicePurpose: 'pelunasan',
       billingStage: 'pelunasan',
       billingPercentage: Number(sourceInvoice.billingPercentage || 50),
       billingLabel: 'Pelunasan',
@@ -944,6 +952,12 @@ function App() {
     if (!asDraft && (!form.number || !form.companyName.trim() || form.items.length === 0)) {
       setMessage('Isi nomor, nama perusahaan, dan minimal satu barang.')
       return
+    }
+    if (form.type === 'invoice' && isSettlementInvoice(form)) {
+      form.invoicePurpose = 'pelunasan'
+      form.billingStage = 'pelunasan'
+      form.billingLabel = 'Pelunasan'
+      if (invoiceStatusValue(form.status) === 'DP') form.status = 'Tagihan Penuh'
     }
     const subtotal = form.items.reduce((sum, item) => sum + Number(item.total || 0), 0)
     const taxable = Math.max(0, subtotal + Number(form.shippingFee || 0) - Number(form.discount || 0))
@@ -1048,14 +1062,14 @@ function App() {
       const paymentUpdates = fullyPaid
         ? { status: 'Lunas' }
         : paidAfterSave > 0
-          ? { status: invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
+          ? { status: !isSettlementInvoice(invoice) && invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
           : null
       if (paymentUpdates) {
         previousInvoice = invoice
         invoicePaymentUpdates = paymentUpdates
         updatedInvoice = { ...invoice, ...paymentUpdates }
       }
-      if (fullyPaid && invoice.billingStage === 'pelunasan' && invoice.relatedInvoiceId) {
+      if (fullyPaid && isSettlementInvoice(invoice) && invoice.relatedInvoiceId) {
         previousSourceInvoice = documents.find((row) => row.id === invoice.relatedInvoiceId) || null
         if (previousSourceInvoice) updatedSourceInvoice = { ...previousSourceInvoice, status: 'Lunas' }
       }
@@ -1126,10 +1140,17 @@ function App() {
     const currentDocument = documents.find(row => row.id === document.id) || document
     const normalizedStatus = currentDocument.type === 'invoice' ? invoiceStatusValue(status) : status
     if (currentDocument.status === normalizedStatus) return
+    const settlementInvoice = isSettlementInvoice(currentDocument)
+    if (settlementInvoice && normalizedStatus === 'DP') {
+      setMessage('Invoice pelunasan tidak dapat diubah menjadi Uang Muka.')
+      return
+    }
 
     const previousStatus = currentDocument.status
     const updates = currentDocument.type === 'invoice'
-      ? normalizedStatus === 'DP'
+      ? settlementInvoice
+        ? { status: normalizedStatus, invoicePurpose: 'pelunasan', billingStage: 'pelunasan', billingLabel: 'Pelunasan' }
+        : normalizedStatus === 'DP'
         ? { status: normalizedStatus, billingStage: 'dp', billingPercentage: 50 }
         : normalizedStatus === 'Lunas'
           ? { status: normalizedStatus }
@@ -1155,7 +1176,8 @@ function App() {
     const defaultPhone = '+62 895-3445-73716'
     const autoNumber = fullDocument.autoNumber || (!fullDocument.number ? numberFor(fullDocument.type, fullDocument.date, documents, receipts, company.numberBaselines) : '')
     const items = normalizeDocumentItems(fullDocument.items ?? fullDocument.lineItems ?? fullDocument.products, fullDocument.id)
-    setDocForm({ ...fullDocument, number: fullDocument.number || autoNumber, autoNumber: fullDocument.autoNumber || autoNumber, dueDate: fullDocument.dueDate === addDaysToDate(fullDocument.date, 14) ? '' : fullDocument.dueDate || '', phone: fullDocument.phone === defaultPhone ? '' : fullDocument.phone || '', paymentTerms: fullDocument.paymentTerms || defaultPaymentTerms, vatRate: fullDocument.vatRate ?? fullDocument.pphRate ?? 0, vatAmount: fullDocument.vatAmount ?? fullDocument.pph ?? 0, items: items.length ? items : [{ id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, total: 0, image: '' }] })
+    const settlementInvoice = isSettlementInvoice(fullDocument)
+    setDocForm({ ...fullDocument, ...(settlementInvoice ? { invoicePurpose: 'pelunasan', billingStage: 'pelunasan', billingLabel: 'Pelunasan', status: invoiceStatusForDocument(fullDocument) } : {}), number: fullDocument.number || autoNumber, autoNumber: fullDocument.autoNumber || autoNumber, dueDate: fullDocument.dueDate === addDaysToDate(fullDocument.date, 14) ? '' : fullDocument.dueDate || '', phone: fullDocument.phone === defaultPhone ? '' : fullDocument.phone || '', paymentTerms: fullDocument.paymentTerms || defaultPaymentTerms, vatRate: fullDocument.vatRate ?? fullDocument.pphRate ?? 0, vatAmount: fullDocument.vatAmount ?? fullDocument.pph ?? 0, items: items.length ? items : [{ id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, total: 0, image: '' }] })
     setModal('document')
     } catch (error) {
       setMessage(error.message || 'Data dokumen gagal dibuka. Coba lagi.')
@@ -1199,11 +1221,11 @@ function App() {
       ? invoiceTotal > 0 && paidTotal >= invoiceTotal
         ? { status: 'Lunas' }
         : paidTotal > 0
-          ? { status: invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
-          : { status: invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
+          ? { status: !isSettlementInvoice(invoice) && invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
+          : { status: !isSettlementInvoice(invoice) && invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
       : null
     const fullyPaid = Boolean(invoice && invoiceTotal > 0 && paidTotal >= invoiceTotal)
-    const sourceInvoice = fullyPaid && invoice?.billingStage === 'pelunasan' && invoice.relatedInvoiceId
+    const sourceInvoice = fullyPaid && isSettlementInvoice(invoice) && invoice.relatedInvoiceId
       ? documents.find((row) => row.id === invoice.relatedInvoiceId)
       : null
 
@@ -1463,6 +1485,9 @@ function App() {
           <div className="table-scroll"><table><thead><tr><th>Nomor</th><th>Tanggal</th><th>Perusahaan</th><th>Status</th><th>Total</th><th className="actions-heading">Aksi</th></tr></thead>
             <tbody>{visibleRecords.map((record) => {
               const pdfKey = `${page}:${record.id}`
+              const settlementInvoice = page === 'invoice' && isSettlementInvoice(record)
+              const rowInvoiceStatus = invoiceStatusForDocument(record)
+              const rowInvoiceStatuses = settlementInvoice ? invoiceStatuses.filter((status) => status !== 'DP') : invoiceStatuses
               const isSavingDocument = savingDocuments.has(record.id)
               const isViewingPdf = viewingPdf === pdfKey
               const isDownloadingPdf = downloadingPdf === pdfKey
@@ -1481,8 +1506,8 @@ function App() {
                   <td className="company-cell" title={record.companyName || record.receivedFrom || '-'}>{record.companyName || record.receivedFrom || '-'}</td>
                   <td className="status-cell">{page === 'receipt' ? <select className={`status-select${(record.sendStatus || 'Belum Dikirim') === 'Draft' ? ' status-select-draft' : ''}`} value={record.sendStatus || 'Belum Dikirim'} onChange={(event) => changeReceiptStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {['Draft', 'Belum Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
-                  </select> : <select className={`status-select${invoiceStatusValue(record.status) === 'Draft' ? ' status-select-draft' : ''}`} value={invoiceStatusValue(record.status)} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
-                    {statusOptions.map((status) => <option key={status} value={status}>{invoiceStatusLabel(status)}</option>)}
+                  </select> : <select className={`status-select${rowInvoiceStatus === 'Draft' ? ' status-select-draft' : ''}`} value={rowInvoiceStatus} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                    {rowInvoiceStatuses.map((status) => <option key={status} value={status}>{invoiceStatusLabel(status)}</option>)}
                   </select>}</td>
                   <td className="amount-cell">{money(page === 'receipt' ? record.amount : docTotal(record))}</td>
                 </>}
@@ -1522,6 +1547,7 @@ function App() {
 
 function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, onCreateSettlement, company, documents, receipts, isExisting, canEditPayment }) {
   const set = (key, value) => setDocument((state) => ({ ...state, [key]: value }))
+  const settlementInvoice = isSettlementInvoice(document)
   const [pendingImageCount, setPendingImageCount] = useState(0)
   const quotations = documents.filter((row) => row.type === 'quotation').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
   const selectQuotation = (quotationId) => {
@@ -1556,7 +1582,9 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, on
   const addItem = () => setDocument((state) => ({ ...state, items: [...state.items, { id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, image: '' }] }))
   const removeItem = (id) => setDocument((state) => ({ ...state, items: state.items.filter((item) => item.id !== id) }))
   const total = docTotal(document)
-  const settlementExists = documents.some((row) => row.type === 'invoice' && row.relatedInvoiceId === document.id)
+  const settlementExists = documents.some((row) => row.type === 'invoice' && isSettlementInvoice(row) && (
+    row.relatedInvoiceId === document.id || row.relatedInvoiceNumber === document.number
+  ))
   const receivedForInvoice = document.type === 'invoice'
     ? receipts.filter((row) => row.invoiceId === document.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)
     : 0
@@ -1597,7 +1625,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, on
           <Field label="Telepon / Fax"><input value={document.phone} onChange={(event) => set('phone', event.target.value)} /></Field>
           <Field label="Email"><input type="email" value={document.email} onChange={(event) => set('email', event.target.value)} /></Field>
           <Field label="Alamat" className="full"><textarea rows="2" value={document.address} onChange={(event) => set('address', event.target.value)} /></Field>
-          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => {
+          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={settlementInvoice ? 'pelunasan' : document.billingStage || 'penuh'} disabled={settlementInvoice} onChange={(event) => {
             const stage = event.target.value
             setDocument((state) => {
               const common = { relatedInvoiceId: '', relatedInvoiceNumber: '', originalDownPaymentAmount: '' }
@@ -1637,7 +1665,7 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, on
         {document.type === 'quotation' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Kondisi perjanjian kerja" className="full"><textarea rows="5" value={document.workConditions || ''} onChange={(event) => set('workConditions', event.target.value)} /></Field><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
         {document.type === 'invoice' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
       </div>
-      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button>{document.type === 'invoice' && isExisting && document.billingStage === 'dp' && !settlementExists && <button type="button" className="button subtle settlement-create-button" onClick={() => onCreateSettlement(document)}>Buat Invoice Pelunasan</button>}</div>
+      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button>{document.type === 'invoice' && isExisting && document.billingStage === 'dp' && !settlementInvoice && !document.relatedInvoiceId && !settlementExists && <button type="button" className="button subtle settlement-create-button" onClick={() => onCreateSettlement(document)}>Buat Invoice Pelunasan</button>}</div>
     </form>
   </div>
 }
