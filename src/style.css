@@ -1500,6 +1500,9 @@ html .app-shell .sidebar .brand span {
   .modal:not(.settings-modal) .modal-foot:has(.draft-save-button) {
     grid-template-areas: "cancel draft" "save save";
   }
+  .modal:not(.settings-modal) .modal-foot:has(.settlement-create-button) {
+    grid-template-areas: "cancel save" "draft settlement";
+  }
 }
 
 /* Separate, emphasized grand total for quotation and invoice forms. */
