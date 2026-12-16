@@ -157,6 +157,7 @@ const sharedLetterheadCss = `<style>
 const withoutLegacyLetterheadCss = (css) => css.replace(/([^{}]+)\{[^{}]*\}/g, (rule, selector) => /\.(?:company-header|company-logo|logo|company-identity|company-name|company-description|company-meta|company-contact|company-website|company-rule)\b/.test(selector) ? '' : rule)
 const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${withoutLegacyLetterheadCss(css)}${footerAddress === null ? '' : footerPageCss(footerAddress)}
   .invoice-page .items .summary td[colspan="4"] { border: 0; }
+  .invoice-page .items .summary .settlement-payment-label { white-space: nowrap; font-size: 9pt; }
   .invoice-info .label, .invoice-info .right-label { width: 14%; }
   .invoice-info .colon { width: 1%; }
   .invoice-info .value { width: 30%; padding-left: .5mm; padding-right: 1mm; }
@@ -262,7 +263,7 @@ function invoiceRows(document) {
   if (document.billingStage === 'pelunasan') {
     const downPayment = Math.min(grandTotal, Math.max(0, Number(document.originalDownPaymentAmount || 0)))
     const settlement = Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount || 0)))
-    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Pembayaran Uang Muka:</td><td class="amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label">Pembayaran Pelunasan:</td><td class="amount">Rp ${rupiah(settlement)}</td></tr>`
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">Pembayaran Uang Muka:</td><td class="amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label settlement-payment-label">Pembayaran Pelunasan:</td><td class="amount">Rp ${rupiah(settlement)}</td></tr>`
   } else if (isDp) {
     const percentage = document.billingStage === 'pelunasan' ? Math.max(0, 100 - Number(document.billingPercentage || 0)) : document.billingStage === 'dp' ? Number(document.billingPercentage || 0) : 100
     const dp = hasDownPayment
