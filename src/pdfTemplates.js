@@ -260,7 +260,7 @@ function invoiceRows(document) {
     const downPayment = Math.min(grandTotal, Math.max(0, Number(document.originalDownPaymentAmount || 0)))
     const settlement = Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount || 0)))
     const remaining = Math.max(0, Math.round((grandTotal - downPayment - settlement) * 100) / 100)
-    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Uang Muka (${h(document.relatedInvoiceNumber || 'Invoice sebelumnya')}):</td><td class="amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label">Pelunasan:</td><td class="amount">Rp ${rupiah(settlement)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">Sisa Tagihan:</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Uang Muka Terbayar:</td><td class="amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label">Pelunasan:</td><td class="amount">Rp ${rupiah(settlement)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">Sisa Tagihan:</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
   } else if (isDp) {
     const percentage = document.billingStage === 'pelunasan' ? Math.max(0, 100 - Number(document.billingPercentage || 0)) : document.billingStage === 'dp' ? Number(document.billingPercentage || 0) : 100
     const dp = hasDownPayment
