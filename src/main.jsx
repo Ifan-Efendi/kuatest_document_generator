@@ -308,6 +308,18 @@ function numberFor(type, date, documents, receipts, baselines = {}) {
 }
 
 const money = (value) => `Rp ${Number(value || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100
+function invoiceDueAmount(invoice) {
+  const total = docTotal(invoice)
+  const configuredAmount = Number(invoice.downPaymentAmount)
+  if (invoice.billingStage === 'dp') {
+    return Math.min(total, Math.max(0, configuredAmount > 0 ? configuredAmount : roundMoney(total * Number(invoice.billingPercentage || 50) / 100)))
+  }
+  if (invoice.billingStage === 'pelunasan') {
+    return Math.min(total, Math.max(0, configuredAmount > 0 ? configuredAmount : roundMoney(total * (100 - Number(invoice.billingPercentage || 50)) / 100)))
+  }
+  return total
+}
 const formatAmount = (value) => {
   if (value === '' || value == null || !Number.isFinite(Number(value))) return ''
   return Number(value).toLocaleString('id-ID', { maximumFractionDigits: 2 })
@@ -869,6 +881,43 @@ function App() {
     }
   }
 
+  const startSettlementInvoice = (sourceInvoice) => {
+    if (!sourceInvoice || sourceInvoice.type !== 'invoice' || sourceInvoice.billingStage !== 'dp') return
+    const existingSettlement = documents.find((row) => row.type === 'invoice' && row.relatedInvoiceId === sourceInvoice.id)
+    if (existingSettlement) {
+      setMessage(`Invoice pelunasan ${existingSettlement.number} sudah dibuat.`)
+      return
+    }
+    const total = docTotal(sourceInvoice)
+    const downPayment = invoiceDueAmount(sourceInvoice)
+    const remaining = roundMoney(Math.max(0, total - downPayment))
+    if (remaining <= 0) {
+      setMessage('Tidak ada sisa tagihan untuk dibuatkan invoice pelunasan.')
+      return
+    }
+    const date = today()
+    const autoNumber = numberFor('invoice', date, documents, receipts, company.numberBaselines)
+    setDocForm({
+      ...sourceInvoice,
+      id: createId(),
+      number: autoNumber,
+      autoNumber,
+      date,
+      dueDate: '',
+      status: 'Tagihan Penuh',
+      billingStage: 'pelunasan',
+      billingPercentage: Number(sourceInvoice.billingPercentage || 50),
+      billingLabel: 'Pelunasan',
+      downPaymentAmount: remaining,
+      originalDownPaymentAmount: downPayment,
+      relatedInvoiceId: sourceInvoice.id,
+      relatedInvoiceNumber: sourceInvoice.number,
+      items: (sourceInvoice.items || []).map((item) => ({ ...item, id: createId() })),
+    })
+    setMessage('')
+    setModal('document')
+  }
+
   const startReceipt = (invoice = null) => {
     setReceiptForm(newReceipt(invoice, documents, receipts, company.numberBaselines))
     setModal('receipt')
@@ -902,8 +951,17 @@ function App() {
     form.total = taxable
     form.vatAmount = Number(form.vatRate || 0) > 0 ? taxable * Number(form.vatRate || 0) / 100 : Number(form.vatAmount || form.pph || 0)
     form.grandTotal = taxable + form.vatAmount
+    if (form.type === 'invoice' && form.billingStage === 'pelunasan') {
+      form.downPaymentAmount = roundMoney(Math.max(0, form.grandTotal - Number(form.originalDownPaymentAmount || 0)))
+    }
     if (form.type === 'invoice' && form.status !== 'Draft') {
-      if (invoiceStatusValue(form.status) === 'DP') {
+      if (form.billingStage === 'dp') {
+        if (invoiceStatusValue(form.status) !== 'Lunas') form.status = 'DP'
+        form.billingPercentage = Number(form.billingPercentage || 50)
+      } else if (form.billingStage === 'pelunasan') {
+        if (invoiceStatusValue(form.status) !== 'Lunas') form.status = 'Tagihan Penuh'
+        form.billingLabel = 'Pelunasan'
+      } else if (invoiceStatusValue(form.status) === 'DP') {
         form.status = 'DP'
         form.billingStage = 'dp'
         form.billingPercentage = 50
@@ -914,7 +972,8 @@ function App() {
         form.downPaymentAmount = ''
       }
     }
-    form.billingLabel = form.billingStage === 'dp' ? 'Uang Muka' : 'Tagihan Penuh'
+    if (form.billingStage === 'dp') form.billingLabel = 'Uang Muka'
+    else if (form.billingStage !== 'pelunasan') form.billingLabel = 'Tagihan Penuh'
 
     savingDocumentIds.current.add(form.id)
     setSavingDocuments((ids) => new Set(ids).add(form.id))
@@ -959,7 +1018,8 @@ function App() {
       return
     }
     const otherPaid = receipts.filter((row) => row.invoiceId === invoice?.id && row.id !== form.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)
-    const remaining = invoice ? Math.max(0, docTotal(invoice) - otherPaid) : 0
+    const billableAmount = invoice ? invoiceDueAmount(invoice) : 0
+    const remaining = invoice ? Math.max(0, billableAmount - otherPaid) : 0
     if (!asDraft && Number(form.amount) > remaining) {
       savingReceiptRef.current = false
       setMessage(`Jumlah pembayaran melebihi sisa invoice ${money(remaining)}.`)
@@ -980,18 +1040,24 @@ function App() {
     let updatedInvoice = null
     let previousInvoice = null
     let invoicePaymentUpdates = null
+    let updatedSourceInvoice = null
+    let previousSourceInvoice = null
     if (invoice && !asDraft) {
       const paidAfterSave = otherPaid + Number(saved.amount || 0)
-      const fullyPaid = paidAfterSave >= docTotal(invoice)
+      const fullyPaid = paidAfterSave >= billableAmount
       const paymentUpdates = fullyPaid
-        ? { status: 'Lunas', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' }
+        ? { status: 'Lunas' }
         : paidAfterSave > 0
-          ? { status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: paidAfterSave }
+          ? { status: invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
           : null
       if (paymentUpdates) {
         previousInvoice = invoice
         invoicePaymentUpdates = paymentUpdates
         updatedInvoice = { ...invoice, ...paymentUpdates }
+      }
+      if (fullyPaid && invoice.billingStage === 'pelunasan' && invoice.relatedInvoiceId) {
+        previousSourceInvoice = documents.find((row) => row.id === invoice.relatedInvoiceId) || null
+        if (previousSourceInvoice) updatedSourceInvoice = { ...previousSourceInvoice, status: 'Lunas' }
       }
     }
     setReceipts((rows) => {
@@ -999,17 +1065,26 @@ function App() {
       const next = exists ? rows.map((row) => row.id === saved.id ? saved : row) : [...rows, saved]
       return next.sort((a, b) => String(b.date).localeCompare(String(a.date)))
     })
-    if (updatedInvoice) setDocuments((rows) => rows.map((row) => row.id === updatedInvoice.id ? updatedInvoice : row))
+    if (updatedInvoice || updatedSourceInvoice) setDocuments((rows) => rows.map((row) =>
+      row.id === updatedInvoice?.id ? updatedInvoice : row.id === updatedSourceInvoice?.id ? updatedSourceInvoice : row))
     setModal(null)
     setMessage('Menyimpan kwitansi...')
     void (async () => {
       let receiptPersisted = false
+      let invoicePersisted = false
+      let sourceInvoicePersisted = false
       try {
         await saveReceipt(saved)
         receiptPersisted = true
         if (updatedInvoice) {
           const fullInvoice = await getDocumentDetails(updatedInvoice.id)
           await saveDocument({ ...fullInvoice, ...invoicePaymentUpdates })
+          invoicePersisted = true
+        }
+        if (updatedSourceInvoice) {
+          const fullSourceInvoice = await getDocumentDetails(updatedSourceInvoice.id)
+          await saveDocument({ ...fullSourceInvoice, status: 'Lunas' })
+          sourceInvoicePersisted = true
         }
         setMessage(asDraft ? 'Kwitansi disimpan sebagai draft.' : 'Kwitansi tersimpan.')
       } catch (error) {
@@ -1019,10 +1094,23 @@ function App() {
             else await deleteRecord('receipts', saved.id)
           } catch { /* refresh below reconciles local state */ }
         }
+        if (sourceInvoicePersisted && previousSourceInvoice) {
+          try {
+            const current = await getDocumentDetails(previousSourceInvoice.id)
+            await saveDocument({ ...current, status: previousSourceInvoice.status })
+          } catch { /* refresh below reconciles local state */ }
+        }
+        if (invoicePersisted && previousInvoice) {
+          try {
+            const current = await getDocumentDetails(previousInvoice.id)
+            await saveDocument({ ...current, status: previousInvoice.status })
+          } catch { /* refresh below reconciles local state */ }
+        }
         setReceipts((rows) => previousReceipt
           ? rows.map((row) => row.id === saved.id ? previousReceipt : row)
           : rows.filter((row) => row.id !== saved.id))
         if (previousInvoice) setDocuments((rows) => rows.map((row) => row.id === previousInvoice.id ? previousInvoice : row))
+        if (previousSourceInvoice) setDocuments((rows) => rows.map((row) => row.id === previousSourceInvoice.id ? previousSourceInvoice : row))
         setMessage(error?.message || 'Kwitansi gagal disimpan. Periksa koneksi lalu coba lagi.')
         if (!modalRef.current) {
           setReceiptForm(saved)
@@ -1043,7 +1131,9 @@ function App() {
     const updates = currentDocument.type === 'invoice'
       ? normalizedStatus === 'DP'
         ? { status: normalizedStatus, billingStage: 'dp', billingPercentage: 50 }
-        : { status: normalizedStatus, billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' }
+        : normalizedStatus === 'Lunas'
+          ? { status: normalizedStatus }
+          : { status: normalizedStatus, billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' }
       : { status: normalizedStatus }
     setDocuments(rows => rows.map(row => row.id === document.id ? { ...row, ...updates } : row))
     setMessage('')
@@ -1097,7 +1187,7 @@ function App() {
       ))
       .reduce((sum, row) => sum + Number(row.amount || 0), 0)
     const paidTotal = otherPayments + (sendStatus === 'Draft' ? 0 : Number(receipt.amount || 0))
-    const invoiceTotal = invoice ? docTotal(invoice) : 0
+    const invoiceTotal = invoice ? invoiceDueAmount(invoice) : 0
 
     if (invoice && sendStatus !== 'Draft' && paidTotal > invoiceTotal) {
       setMessage(`Status tidak dapat diubah karena total pembayaran akan melebihi invoice ${money(invoiceTotal)}.`)
@@ -1107,33 +1197,60 @@ function App() {
     const updatedReceipt = { ...receipt, sendStatus }
     const paymentUpdates = invoice
       ? invoiceTotal > 0 && paidTotal >= invoiceTotal
-        ? { status: 'Lunas', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' }
+        ? { status: 'Lunas' }
         : paidTotal > 0
-          ? { status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: paidTotal }
-          : { status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' }
+          ? { status: invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
+          : { status: invoice.billingStage === 'dp' ? 'DP' : 'Tagihan Penuh' }
+      : null
+    const fullyPaid = Boolean(invoice && invoiceTotal > 0 && paidTotal >= invoiceTotal)
+    const sourceInvoice = fullyPaid && invoice?.billingStage === 'pelunasan' && invoice.relatedInvoiceId
+      ? documents.find((row) => row.id === invoice.relatedInvoiceId)
       : null
 
     setReceipts((rows) => rows.map((row) => row.id === receipt.id ? updatedReceipt : row))
     if (invoice && paymentUpdates) {
-      setDocuments((rows) => rows.map((row) => row.id === invoice.id ? { ...row, ...paymentUpdates } : row))
+      setDocuments((rows) => rows.map((row) => row.id === invoice.id
+        ? { ...row, ...paymentUpdates }
+        : row.id === sourceInvoice?.id ? { ...row, status: 'Lunas' } : row))
     }
     setMessage('')
 
     let receiptSaved = false
+    let invoiceSaved = false
+    let sourceInvoiceSaved = false
     try {
       await saveReceipt(updatedReceipt)
       receiptSaved = true
       if (invoice && paymentUpdates) {
         const fullInvoice = await getDocumentDetails(invoice.id)
         await saveDocument({ ...fullInvoice, ...paymentUpdates })
+        invoiceSaved = true
+      }
+      if (sourceInvoice) {
+        const fullSourceInvoice = await getDocumentDetails(sourceInvoice.id)
+        await saveDocument({ ...fullSourceInvoice, status: 'Lunas' })
+        sourceInvoiceSaved = true
       }
       setMessage('Status kwitansi berhasil diperbarui.')
     } catch (error) {
       if (receiptSaved) {
         try { await saveReceipt(previousReceipt) } catch { /* refresh below reconciles local state */ }
       }
+      if (sourceInvoiceSaved && sourceInvoice) {
+        try {
+          const current = await getDocumentDetails(sourceInvoice.id)
+          await saveDocument({ ...current, status: sourceInvoice.status })
+        } catch { /* refresh below reconciles local state */ }
+      }
+      if (invoiceSaved && invoice) {
+        try {
+          const current = await getDocumentDetails(invoice.id)
+          await saveDocument({ ...current, status: invoice.status })
+        } catch { /* refresh below reconciles local state */ }
+      }
       setReceipts((rows) => rows.map((row) => row.id === receipt.id ? previousReceipt : row))
       if (invoice) setDocuments((rows) => rows.map((row) => row.id === invoice.id ? invoice : row))
+      if (sourceInvoice) setDocuments((rows) => rows.map((row) => row.id === sourceInvoice.id ? sourceInvoice : row))
       try { await refresh() } catch { /* retain optimistic rollback if refresh fails */ }
       setMessage(`Status kwitansi gagal disimpan: ${error.message}`)
     }
@@ -1396,14 +1513,14 @@ function App() {
 
     {!modal && <button type="button" className="floating-create-button" disabled={actionsLocked} aria-label={'Buat ' + title} title={'Buat ' + title} onClick={() => page === 'receipt' ? startReceipt() : startDocument(page)}><Icon name="plus"/></button>}
 
-    {modal === 'document' && docForm && <DocumentModal document={docForm} setDocument={setDocForm} onClose={() => setModal(null)} onSave={saveDoc} onSaveDraft={() => saveDoc(null, true)} company={company} documents={documents} receipts={receipts} isExisting={documents.some((row) => row.id === docForm.id)} canEditPayment={profile.role === 'director'}/>}
+    {modal === 'document' && docForm && <DocumentModal document={docForm} setDocument={setDocForm} onClose={() => setModal(null)} onSave={saveDoc} onSaveDraft={() => saveDoc(null, true)} onCreateSettlement={startSettlementInvoice} company={company} documents={documents} receipts={receipts} isExisting={documents.some((row) => row.id === docForm.id)} canEditPayment={profile.role === 'director'}/>}
     {modal === 'receipt' && receiptForm && <ReceiptModal receipt={receiptForm} setReceipt={setReceiptForm} documents={documents} receipts={receipts} baselines={company.numberBaselines} onClose={() => setModal(null)} onSave={saveReceiptForm} onSaveDraft={() => saveReceiptForm(null, true)} setMessage={setMessage}/>}
     {modal === 'settings' && (profile.role === 'director' ? <SettingsModal settings={settingsForm} setSettings={setSettingsForm} onClose={() => setModal(null)} onSave={saveCompanySettings}/> : <div className="toast">Hanya direktur yang dapat mengubah detail perusahaan.</div>)}
     {message && <div className="toast" role="status"><span>{message}</span>{readyPdf && <button type="button" className="toast-action" onClick={openReadyPdf}>Buka PDF</button>}<button onClick={() => { if (readyPdf) { URL.revokeObjectURL(readyPdf.url); setReadyPdf(null) } setMessage('') }} aria-label="Tutup"><Icon name="close"/></button></div>}
   </div>
 }
 
-function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, company, documents, receipts, isExisting, canEditPayment }) {
+function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, onCreateSettlement, company, documents, receipts, isExisting, canEditPayment }) {
   const set = (key, value) => setDocument((state) => ({ ...state, [key]: value }))
   const [pendingImageCount, setPendingImageCount] = useState(0)
   const quotations = documents.filter((row) => row.type === 'quotation').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
@@ -1439,14 +1556,16 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
   const addItem = () => setDocument((state) => ({ ...state, items: [...state.items, { id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, image: '' }] }))
   const removeItem = (id) => setDocument((state) => ({ ...state, items: state.items.filter((item) => item.id !== id) }))
   const total = docTotal(document)
+  const settlementExists = documents.some((row) => row.type === 'invoice' && row.relatedInvoiceId === document.id)
   const receivedForInvoice = document.type === 'invoice'
     ? receipts.filter((row) => row.invoiceId === document.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)
     : 0
   const enteredDownPayment = Number(document.downPaymentAmount || 0)
   const hasEnteredDownPayment = document.downPaymentAmount !== null && document.downPaymentAmount !== undefined && document.downPaymentAmount !== ''
   const plannedDownPayment = document.billingStage === 'dp' ? Math.round(total * Number(document.billingPercentage || 50) / 100 * 100) / 100 : 0
-  const downPayment = Math.min(total, Math.max(0, receivedForInvoice > 0 ? receivedForInvoice : hasEnteredDownPayment ? enteredDownPayment : plannedDownPayment))
+  const downPayment = Math.min(total, Math.max(0, hasEnteredDownPayment ? enteredDownPayment : plannedDownPayment))
   const remainingAfterDownPayment = Math.max(0, Math.round((total - downPayment) * 100) / 100)
+  const settlementAmount = Math.min(total, Math.max(0, roundMoney(total - Number(document.originalDownPaymentAmount || 0))))
   const readImage = (file, itemId) => {
     if (!file) return
     if (file.size > 3 * 1024 * 1024) return window.alert('Ukuran gambar maksimal 3 MB.')
@@ -1478,7 +1597,21 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
           <Field label="Telepon / Fax"><input value={document.phone} onChange={(event) => set('phone', event.target.value)} /></Field>
           <Field label="Email"><input type="email" value={document.email} onChange={(event) => set('email', event.target.value)} /></Field>
           <Field label="Alamat" className="full"><textarea rows="2" value={document.address} onChange={(event) => set('address', event.target.value)} /></Field>
-          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => setDocument((state) => event.target.value === 'dp' ? { ...state, status: 'DP', billingStage: 'dp', billingPercentage: 50, downPaymentAmount: '' } : { ...state, status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, downPaymentAmount: '' })}><option value="penuh">Tagihan penuh</option><option value="dp">Uang Muka</option></select></Field>}
+          {document.type === 'invoice' && <Field label="Jenis tagihan"><select value={document.billingStage || 'penuh'} onChange={(event) => {
+            const stage = event.target.value
+            setDocument((state) => {
+              const common = { relatedInvoiceId: '', relatedInvoiceNumber: '', originalDownPaymentAmount: '' }
+              if (stage === 'dp') return { ...state, ...common, status: 'DP', billingStage: 'dp', billingPercentage: 50, billingLabel: 'Uang Muka', downPaymentAmount: '' }
+              if (stage === 'pelunasan') {
+                const dpAmount = state.billingStage === 'pelunasan' && state.relatedInvoiceId
+                  ? Number(state.originalDownPaymentAmount || 0)
+                  : roundMoney(docTotal(state) * 50 / 100)
+                return { ...state, status: 'Tagihan Penuh', billingStage: 'pelunasan', billingPercentage: 50, billingLabel: 'Pelunasan', originalDownPaymentAmount: dpAmount, downPaymentAmount: roundMoney(Math.max(0, docTotal(state) - dpAmount)), relatedInvoiceId: state.billingStage === 'pelunasan' ? state.relatedInvoiceId || '' : '', relatedInvoiceNumber: state.billingStage === 'pelunasan' ? state.relatedInvoiceNumber || '' : '' }
+              }
+              return { ...state, ...common, status: 'Tagihan Penuh', billingStage: 'penuh', billingPercentage: 0, billingLabel: 'Tagihan Penuh', downPaymentAmount: '' }
+            })
+          }}><option value="penuh">Tagihan penuh</option><option value="dp">Uang Muka</option><option value="pelunasan">Pelunasan</option></select></Field>}
+          {document.type === 'invoice' && document.billingStage === 'pelunasan' && <><Field label="Referensi invoice uang muka"><input value={document.relatedInvoiceNumber || '-'} readOnly /></Field><Field label="Nominal Uang Muka"><output className="field-output">{money(document.originalDownPaymentAmount)}</output></Field></>}
         </div></section>
 
         <section className="form-section"><div className="section-head"><div><h3>Barang / jasa</h3><p>Masukkan nama alat.</p></div></div>
@@ -1497,13 +1630,14 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, co
           <Field label="Diskon"><AmountInput value={document.discount || 0} onValueChange={(value) => set('discount', value)} /></Field>
           {document.type === 'quotation' && <Field label="PPN (%)"><input type="number" min="0" step="0.01" value={document.vatRate || 0} onChange={(event) => set('vatRate', event.target.value)} /></Field>}
           {document.type === 'invoice' && <Field label="PPN (%)"><input type="number" min="0" step="0.01" value={document.vatRate || 0} onChange={(event) => set('vatRate', event.target.value)} /></Field>}
-          {document.type === 'invoice' && document.billingStage === 'dp' && <><Field label="Nominal Uang Muka"><AmountInput value={receivedForInvoice > 0 ? receivedForInvoice : hasEnteredDownPayment ? document.downPaymentAmount : plannedDownPayment} onValueChange={(value) => set('downPaymentAmount', value)} disabled={receivedForInvoice > 0} /></Field><Field label="Sisa Tagihan"><output className="field-output total-output">{money(remainingAfterDownPayment)}</output></Field></>}
-        </div><div className="grand-total-panel"><span>Grand Total</span><strong>{money(total)}</strong></div></section>
+          {document.type === 'invoice' && document.billingStage === 'dp' && <><Field label="Nominal Uang Muka"><AmountInput value={hasEnteredDownPayment ? document.downPaymentAmount : plannedDownPayment} onValueChange={(value) => set('downPaymentAmount', value)} disabled={receivedForInvoice > 0} /></Field><Field label="Sisa Tagihan"><output className="field-output total-output">{money(remainingAfterDownPayment)}</output></Field></>}
+          {document.type === 'invoice' && document.billingStage === 'pelunasan' && <><Field label="Nominal Pelunasan"><output className="field-output total-output">{money(settlementAmount)}</output></Field><Field label="Sisa Tagihan"><output className="field-output">{money(0)}</output></Field></>}
+        </div><div className="grand-total-panel"><span>{document.billingStage === 'pelunasan' ? 'Nilai Tagihan Pelunasan' : 'Grand Total'}</span><strong>{money(document.billingStage === 'pelunasan' ? settlementAmount : total)}</strong></div></section>
 
         {document.type === 'quotation' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Kondisi perjanjian kerja" className="full"><textarea rows="5" value={document.workConditions || ''} onChange={(event) => set('workConditions', event.target.value)} /></Field><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
         {document.type === 'invoice' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
       </div>
-      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button></div>
+      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button>{document.type === 'invoice' && isExisting && document.billingStage === 'dp' && !settlementExists && <button type="button" className="button subtle settlement-create-button" onClick={() => onCreateSettlement(document)}>Buat Invoice Pelunasan</button>}</div>
     </form>
   </div>
 }
@@ -1528,7 +1662,7 @@ function Field({ label, required = false, className = '', children }) {
 function ReceiptModal({ receipt, setReceipt, documents, receipts, baselines, onClose, onSave, onSaveDraft, setMessage }) {
   const invoice = documents.find((row) => row.id === receipt.invoiceId)
   const otherPayments = receipts.filter((row) => row.invoiceId === invoice?.id && row.id !== receipt.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)
-  const remaining = invoice ? Math.max(0, docTotal(invoice) - otherPayments - Number(receipt.amount || 0)) : 0
+  const remaining = invoice ? Math.max(0, invoiceDueAmount(invoice) - otherPayments - Number(receipt.amount || 0)) : 0
   const changeInvoice = (id) => {
     const selected = documents.find((row) => row.id === id)
     setReceipt((state) => ({ ...state, invoiceId: id, receivedFrom: selected?.companyName || '', description: selected ? paymentPurpose(selected) : '' }))
@@ -1540,7 +1674,7 @@ function ReceiptModal({ receipt, setReceipt, documents, receipts, baselines, onC
     }}>
       <div className="modal-head"><div><h2>Buat Kwitansi</h2></div><button type="button" className="icon-button" onClick={onClose}><Icon name="close"/></button></div>
       <div className="modal-body"><section className="form-section"><div className="form-grid">
-        <Field label="Invoice" required className="full"><select required value={receipt.invoiceId} onChange={(event) => changeInvoice(event.target.value)}><option value="">Pilih invoice</option>{documents.filter((doc) => doc.type === 'invoice').map((doc) => <option key={doc.id} value={doc.id}>{doc.number} · {doc.companyName} · {money(Math.max(0, docTotal(doc) - receipts.filter((row) => row.invoiceId === doc.id && row.id !== receipt.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)))}</option>)}</select></Field>
+        <Field label="Invoice" required className="full"><select required value={receipt.invoiceId} onChange={(event) => changeInvoice(event.target.value)}><option value="">Pilih invoice</option>{documents.filter((doc) => doc.type === 'invoice').map((doc) => <option key={doc.id} value={doc.id}>{doc.number} · {doc.companyName} · {money(Math.max(0, invoiceDueAmount(doc) - receipts.filter((row) => row.invoiceId === doc.id && row.id !== receipt.id && row.sendStatus !== 'Draft').reduce((sum, row) => sum + Number(row.amount || 0), 0)))}</option>)}</select></Field>
         <Field label="Nomor kwitansi"><input value={receipt.number} onChange={(event) => setReceipt((state) => ({ ...state, number: event.target.value }))}/></Field>
         <Field label="Tanggal pembayaran" required><DateInput required ariaLabel="Tanggal pembayaran" value={receipt.date} onChange={(nextDateValue) => setReceipt((state) => {
           const nextDate = nextDateValue

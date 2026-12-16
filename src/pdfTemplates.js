@@ -256,13 +256,18 @@ function invoiceRows(document) {
     if (vat > 0) rows += `<tr class="summary"><td colspan="4"></td><td class="label">PPN${Number(document.vatRate || 0) > 0 ? ` (${qty(document.vatRate)}%)` : ''}:</td><td class="amount">Rp ${rupiah(vat)}</td></tr>`
     rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Grand Total:</td><td class="amount">Rp ${rupiah(grandTotal)}</td></tr>`
   } else rows += `<tr class="summary billing"><td colspan="4"></td><td class="label">Grand Total:</td><td class="amount">Rp ${rupiah(subtotal)}</td></tr>`
-  if (isDp) {
+  if (document.billingStage === 'pelunasan') {
+    const downPayment = Math.min(grandTotal, Math.max(0, Number(document.originalDownPaymentAmount || 0)))
+    const settlement = Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount || 0)))
+    const remaining = Math.max(0, Math.round((grandTotal - downPayment - settlement) * 100) / 100)
+    rows += `<tr class="summary"><td colspan="4"></td><td class="label">Uang Muka (${h(document.relatedInvoiceNumber || 'Invoice sebelumnya')}):</td><td class="amount">Rp ${rupiah(downPayment)}</td></tr><tr class="summary"><td colspan="4"></td><td class="label">Pelunasan:</td><td class="amount">Rp ${rupiah(settlement)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">Sisa Tagihan:</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
+  } else if (isDp) {
     const percentage = document.billingStage === 'pelunasan' ? Math.max(0, 100 - Number(document.billingPercentage || 0)) : document.billingStage === 'dp' ? Number(document.billingPercentage || 0) : 100
     const dp = hasDownPayment
       ? Math.min(grandTotal, Math.max(0, Number(document.downPaymentAmount)))
       : Math.round(grandTotal * percentage / 100 * 100) / 100
     const remaining = Math.max(0, Math.round((grandTotal - dp) * 100) / 100)
-    const label = document.billingStage === 'dp' || hasDownPayment ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')
+    const label = document.billingStage === 'dp' ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')
     rows += `<tr class="summary"><td colspan="4"></td><td class="label">${label}:</td><td class="amount">Rp ${rupiah(dp)}</td></tr><tr class="summary sisa"><td colspan="4"></td><td class="label">Sisa Tagihan:</td><td class="amount">Rp ${rupiah(remaining)}</td></tr>`
   }
   return rows
@@ -291,7 +296,8 @@ export function documentPdf(document, company, fileName = '') {
         <tr><td class="label">Kepada</td><td class="colon">:</td><td class="value">${h(document.recipientName)}</td><td class="spacer"></td><td class="right-label">No. Invoice</td><td class="colon">:</td><td class="right-value">${h(document.number)}</td></tr>
         <tr><td class="label">Perusahaan</td><td class="colon">:</td><td class="value">${h(document.companyName)}</td><td class="spacer"></td><td class="right-label">Tanggal Terbit</td><td class="colon">:</td><td class="right-value">${dateLong(document.date)}</td></tr>
         <tr><td class="label">No. PO/QUO</td><td class="colon">:</td><td class="value">${h(document.quotationNumber || '-')}</td><td class="spacer"></td><td class="right-label">Jatuh Tempo</td><td class="colon">:</td><td class="right-value">${dateLong(document.dueDate)}</td></tr>
-        <tr><td class="label">Jenis Tagihan</td><td class="colon">:</td><td class="value">${document.billingStage === 'dp' ? 'Uang Muka' : h(document.billingLabel || 'Tagihan Penuh')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>
+        <tr><td class="label">Jenis Tagihan</td><td class="colon">:</td><td class="value">${document.billingStage === 'dp' ? 'Uang Muka' : document.billingStage === 'pelunasan' ? 'Pelunasan' : h(document.billingLabel || 'Tagihan Penuh')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>
+        ${document.billingStage === 'pelunasan' ? `<tr><td class="label">Invoice Uang Muka</td><td class="colon">:</td><td class="value">${h(document.relatedInvoiceNumber || '-')}</td><td class="spacer"></td><td class="right-label"></td><td class="colon"></td><td class="right-value"></td></tr>` : ''}
         <tr class="address"><td class="label">Alamat</td><td class="colon">:</td><td class="value" colspan="5">${h(document.address || '-')}</td></tr>
       </table>
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:33.5%"><col style="width:8%"><col style="width:8%"><col style="width:23%"><col style="width:23%"></colgroup>

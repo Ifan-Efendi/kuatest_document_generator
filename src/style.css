@@ -1451,6 +1451,10 @@ html .app-shell .sidebar .brand span {
     font-size: 11px;
     white-space: nowrap;
   }
+  .modal:not(.settings-modal) .modal-foot:has(.settlement-create-button) {
+    grid-template-areas: "cancel save" "draft settlement";
+  }
+  .modal:not(.settings-modal) .modal-foot .settlement-create-button { grid-area: settlement; }
 }
 
 @media (max-width: 700px) {
