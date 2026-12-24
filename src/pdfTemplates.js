@@ -155,7 +155,7 @@ const sharedLetterheadCss = `<style>
   .company-rule span:nth-child(3) { top: 0.9mm; }
   h1 { margin: 0 0 2mm; font-size: 11.5pt; font-style: normal; font-weight: 700; text-align: center; }
   .receipt-page h1 { font-size: 11.5pt; font-style: italic; font-weight: 700; }
-  .receipt-page .receipt-details .words { font-size: 10.5pt; font-weight: 600; }
+  .receipt-page .receipt-details .words { font-size: 10.5pt; font-weight: 700; }
   table.recipient, table.invoice-info, table.receipt-details, table.delivery-details, table.goods-receipt-details {
     width: 100%;
     margin: 0 0 5mm;
