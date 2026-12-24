@@ -154,13 +154,16 @@ const sharedLetterheadCss = `<style>
   .company-rule span:nth-child(2) { top: 0.25mm; border-top-width: 0.6mm; }
   .company-rule span:nth-child(3) { top: 0.9mm; }
   h1 { margin: 0 0 2mm; font-size: 11.5pt; font-style: normal; font-weight: 700; text-align: center; }
-  .receipt-page h1 { font-size: 11.5pt; font-style: italic; font-weight: 700; }
+  .receipt-page h1 { font-size: 11.5pt; font-style: normal; font-weight: 700; }
   .receipt-page .receipt-details .words { font-size: 10.5pt; font-weight: 700; }
   table.recipient, table.invoice-info, table.receipt-details, table.delivery-details, table.goods-receipt-details {
     width: 100%;
     margin: 0 0 5mm;
     font-size: 10.5pt;
   }
+  .delivery-details th:nth-child(5), .goods-receipt-details th:nth-child(5) { padding-left: 0; padding-right: 0; text-align: left; }
+  .delivery-details td:nth-child(6), .goods-receipt-details td:nth-child(6) { text-align: left; }
+  .delivery-details, .goods-receipt-details { table-layout: auto; }
   .recipient td, .invoice-info td, .receipt-details td, .delivery-details th, .delivery-details td,
   .goods-receipt-details th, .goods-receipt-details td {
     padding-top: 1mm;
@@ -360,7 +363,7 @@ export function deliveryNotePdf(document, company, fileName = '') {
   const rows = logisticsItemRows(document.items)
   const body = `<section class="delivery-note-page">${companyLetterhead(company, company.logo)}
     <h1>SURAT JALAN</h1>
-    <table class="delivery-details"><colgroup><col style="width:22%"><col style="width:3%"><col style="width:22%"><col style="width:4%"><col style="width:23%"><col style="width:3%"><col style="width:23%"></colgroup><tr><th>No. Invoice</th><td>:</td><td>${h(document.sourceInvoiceNumber || '-')}</td><td class="details-gutter"></td><th>Tanggal</th><td>:</td><td>${dateLong(document.date)}</td></tr><tr><th>Nama Perusahaan</th><td>:</td><td>${h(document.companyName || document.recipientName || '')}</td><td class="details-gutter"></td><th>No. Surat Jalan</th><td>:</td><td>${h(document.number || '-')}</td></tr><tr><th>Alamat</th><td>:</td><td colspan="5">${h(document.address || '')}</td></tr></table>
+    <table class="delivery-details"><colgroup><col style="width:14%"><col style="width:1%"><col style="width:31%"><col style="width:2%"><col style="width:10%"><col style="width:1%"><col style="width:41%"></colgroup><tr><th>No. Invoice</th><td>:</td><td>${h(document.sourceInvoiceNumber || '-')}</td><td class="details-gutter"></td><th>Tanggal</th><td>:</td><td>${dateLong(document.date)}</td></tr><tr><th>Nama Perusahaan</th><td>:</td><td>${h(document.companyName || document.recipientName || '')}</td><td class="details-gutter"></td><th>No. Surat Jalan</th><td>:</td><td>${h(document.number || '-')}</td></tr><tr><th>Alamat</th><td>:</td><td colspan="5">${h(document.address || '')}</td></tr></table>
     <p class="delivery-items-intro">Bersama ini kami mengirimkan barang sebagai berikut:</p>
     <table class="delivery-items"><thead><tr><th>No.</th><th>Nama Alat / Barang</th><th>Jumlah</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="delivery-closing">Demikian Surat Jalan ini dibuat sebagai bukti pengiriman barang.</p>
@@ -373,7 +376,7 @@ export function deliveryNotePdf(document, company, fileName = '') {
 export function goodsReceiptPdf(document, company, fileName = '') {
   const rows = (document.items || []).map((item, index) => `<tr><td>${index + 1}</td><td>${h(item.name)}</td><td>${h(item.specification || '')}</td><td>${qty(item.quantity)} ${h(item.unit || '')}</td><td>${h(item.note || '')}</td></tr>`)
   const body = `<section class="goods-receipt-page">${companyLetterhead(company, company.logo)}<h1>TANDA TERIMA</h1>
-    <table class="goods-receipt-details"><colgroup><col style="width:22%"><col style="width:3%"><col style="width:22%"><col style="width:4%"><col style="width:23%"><col style="width:3%"><col style="width:23%"></colgroup><tr><th>No. Invoice</th><td>:</td><td>${h(document.sourceInvoiceNumber || '-')}</td><td class="details-gutter"></td><th>Tanggal</th><td>:</td><td>${dateLong(document.date)}</td></tr><tr><th>Nama Perusahaan</th><td>:</td><td>${h(document.companyName || '')}</td><td class="details-gutter"></td><th>No. Surat Jalan</th><td>:</td><td>${h(document.sourceDeliveryNoteNumber || '-')}</td></tr><tr><th>Alamat</th><td>:</td><td colspan="5">${h(document.address || '')}</td></tr></table>
+    <table class="goods-receipt-details"><colgroup><col style="width:14%"><col style="width:1%"><col style="width:31%"><col style="width:2%"><col style="width:10%"><col style="width:1%"><col style="width:41%"></colgroup><tr><th>No. Invoice</th><td>:</td><td>${h(document.sourceInvoiceNumber || '-')}</td><td class="details-gutter"></td><th>Tanggal</th><td>:</td><td>${dateLong(document.date)}</td></tr><tr><th>Nama Perusahaan</th><td>:</td><td>${h(document.companyName || '')}</td><td class="details-gutter"></td><th>No. Surat Jalan</th><td>:</td><td>${h(document.sourceDeliveryNoteNumber || '-')}</td></tr><tr><th>Alamat</th><td>:</td><td colspan="5">${h(document.address || '')}</td></tr></table>
     <table class="goods-receipt-items"><thead><tr><th>No.</th><th>Nama</th><th>Spesifikasi</th><th>Jumlah</th><th>Keterangan</th></tr></thead><tbody>${rows.join('')}</tbody></table>
     <p class="goods-receipt-instruction">Mohon periksa kesesuaian barang dan jumlahnya. Jika sudah sesuai, mohon tanda tangan pada kolom penerima.</p>
     <div class="goods-receipt-signatures"><section><strong>Diterima oleh</strong><div><b>Tanda Tangan :</b><span></span></div><div><b>Nama :</b><span></span></div><div><b>Perusahaan :</b><span></span></div></section><section class="goods-receipt-note"><strong>Catatan :</strong><div>${h(document.note || '')}</div></section><section><strong>Diserahkan oleh</strong><div><b>Tanda Tangan :</b><span></span></div><div><b>Nama :</b><span></span></div><div><b>Perusahaan :</b><span></span></div></section></div>
