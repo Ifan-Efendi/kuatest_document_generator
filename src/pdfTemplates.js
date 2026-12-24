@@ -138,9 +138,9 @@ const sharedLetterheadCss = `<style>
   .company-header { display: flex; justify-content: center; align-items: stretch; gap: 16px; width: 100%; box-sizing: border-box; }
   .company-logo { display: flex; flex: 0 0 auto; align-self: stretch; align-items: stretch; justify-content: center; width: auto; padding: 0 !important; text-align: center; }
   .company-logo:empty { display: none; }
-  .company-header .logo { display: block; flex-shrink: 0; width: auto; height: 100%; max-width: 100px; object-fit: contain; }
+  .company-header .logo { display: block; flex-shrink: 0; width: auto; height: 100%; object-fit: contain; }
   .company-identity { display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; width: max-content; max-width: calc(100% - 111px); min-width: 0; text-align: center; font-size: 10.5pt; font-weight: 700; line-height: 1.25; color: #111; word-spacing: -0.4pt; }
-  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; font-weight: 800; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; }
+  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; font-weight: 900; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; }
   .company-identity .company-description, .company-identity .company-meta, .company-identity .company-website { font-size: 10.5pt; }
   .company-identity .company-name, .company-identity .company-description, .company-identity .company-meta, .company-identity .company-contact, .company-identity .company-website { display: block; width: 100%; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
   .company-identity .company-description { margin-top: 0.35mm; letter-spacing: -0.1pt; word-spacing: -0.5pt; }
