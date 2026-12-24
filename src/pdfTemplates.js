@@ -448,7 +448,7 @@ export function receiptPdf(receipt, invoice, company, fileName = '') {
     </table>
     <div class="bank-details"><div>${receiptStatement(receipt, company)}</div></div>
     <div class="amount"><div class="amount-band"></div><table><tr><td class="currency">Rp.</td><td class="number">${rupiah(receipt.amount)}</td></tr></table></div>
-    <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(receipt.date)}</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
+    <div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(receipt.date)}</div><div>Hormat kami,</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div>
     </section>`
   const pdfTitle = fileName || `${receipt.number}.pdf`
   return `<!doctype html><html lang="id"><head><meta charset="utf-8">${cssDocument(receiptCss, company.address)}<title>${h(pdfTitle)}</title></head><body>${body}</body></html>`
