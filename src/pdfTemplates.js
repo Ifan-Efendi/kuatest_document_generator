@@ -135,10 +135,10 @@ const quotationPaginationCss = `<style>
 const footerPageCss = (address) => `@page { margin-bottom: ${quotationPdfLayout.CONTENT_BOTTOM_MARGIN_MM}mm; @bottom-center { content: ${cssString(`Office : ${address || ''}`)}; width: 210mm; height: ${quotationPdfLayout.QUOTATION_FOOTER_BOX_HEIGHT_MM}mm; background: linear-gradient(to bottom, transparent ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%, #1f4e79 ${quotationPdfLayout.QUOTATION_FOOTER_TRANSPARENT_RATIO}%); color: #fff; font: 700 10pt Arial, Helvetica, sans-serif; line-height: ${quotationPdfLayout.FOOTER_ADDRESS_LINE_HEIGHT_MM}mm; text-align: center; padding: 0 5mm ${quotationPdfLayout.QUOTATION_FOOTER_TEXT_BOTTOM_PADDING_MM}mm; box-sizing: border-box; vertical-align: bottom; white-space: normal; } }`
 const sharedLetterheadCss = `<style>
   .invoice-page, .receipt-page { min-height: ${quotationPdfLayout.PAGE_CONTENT_HEIGHT_MM}mm; }
-  .company-header { display: flex; justify-content: center; align-items: center; gap: 16px; width: 100%; min-height: 30mm; box-sizing: border-box; }
-  .company-logo { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; padding: 0 !important; text-align: center; }
+  .company-header { display: flex; justify-content: center; align-items: stretch; gap: 16px; width: 100%; box-sizing: border-box; }
+  .company-logo { display: flex; flex: 0 0 auto; align-self: stretch; align-items: stretch; justify-content: center; width: auto; padding: 0 !important; text-align: center; }
   .company-logo:empty { display: none; }
-  .company-header .logo { display: block; flex-shrink: 0; width: auto; height: 95px; max-width: 100px; max-height: 28mm; object-fit: contain; }
+  .company-header .logo { display: block; flex-shrink: 0; width: auto; height: 100%; max-width: 100px; object-fit: contain; }
   .company-identity { display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; width: max-content; max-width: calc(100% - 111px); min-width: 0; text-align: center; font-size: 10.5pt; font-weight: 700; line-height: 1.25; color: #111; word-spacing: -0.4pt; }
   .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; font-weight: 800; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; }
   .company-identity .company-description, .company-identity .company-meta, .company-identity .company-website { font-size: 10.5pt; }
