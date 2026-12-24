@@ -153,6 +153,24 @@ const sharedLetterheadCss = `<style>
   .company-rule span:nth-child(1) { top: 0; }
   .company-rule span:nth-child(2) { top: 0.25mm; border-top-width: 0.6mm; }
   .company-rule span:nth-child(3) { top: 0.9mm; }
+  h1 { margin: 0 0 2mm; font-size: 11.5pt; font-style: normal; font-weight: 700; text-align: center; }
+  table.recipient, table.invoice-info, table.receipt-details, table.delivery-details, table.goods-receipt-details {
+    width: 100%;
+    margin: 0 0 5mm;
+    font-size: 10.5pt;
+  }
+  .recipient td, .invoice-info td, .receipt-details td, .delivery-details th, .delivery-details td,
+  .goods-receipt-details th, .goods-receipt-details td {
+    padding-top: 1mm;
+    padding-bottom: 1mm;
+    line-height: 1.2;
+    vertical-align: middle;
+  }
+  table.items, table.delivery-items, table.goods-receipt-items {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+  }
 </style>`
 const withoutLegacyLetterheadCss = (css) => css.replace(/([^{}]+)\{[^{}]*\}/g, (rule, selector) => /\.(?:company-header|company-logo|logo|company-identity|company-name|company-description|company-meta|company-contact|company-website|company-rule)\b/.test(selector) ? '' : rule)
 const cssDocument = (css, footerAddress = null, quotation = false) => `<style>${withoutLegacyLetterheadCss(css)}${footerAddress === null ? '' : footerPageCss(footerAddress)}
