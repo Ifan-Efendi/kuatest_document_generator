@@ -140,7 +140,7 @@ const sharedLetterheadCss = `<style>
   .company-logo:empty { display: none; }
   .company-header .logo { display: block; flex-shrink: 0; width: auto; height: 95px; max-width: 100px; max-height: 28mm; object-fit: contain; }
   .company-identity { display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; width: max-content; max-width: calc(100% - 111px); min-width: 0; text-align: center; font-size: 10.5pt; font-weight: 700; line-height: 1.25; color: #111; word-spacing: -0.4pt; }
-  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; font-weight: 900; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; -webkit-text-stroke: 0.45pt currentColor; }
+  .company-identity .company-name { color: #123eaa; font-family: 'Enter Sansman', Montserrat, Arial, Helvetica, sans-serif; font-size: 22pt; font-weight: 700; letter-spacing: 0.5mm; line-height: 1.1; text-transform: uppercase; margin-bottom: 0.6mm; }
   .company-identity .company-description, .company-identity .company-meta, .company-identity .company-website { font-size: 10.5pt; }
   .company-identity .company-name, .company-identity .company-description, .company-identity .company-meta, .company-identity .company-contact, .company-identity .company-website { display: block; width: 100%; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
   .company-identity .company-description { margin-top: 0.35mm; letter-spacing: -0.1pt; word-spacing: -0.5pt; }
@@ -154,6 +154,7 @@ const sharedLetterheadCss = `<style>
   .company-rule span:nth-child(2) { top: 0.25mm; border-top-width: 0.6mm; }
   .company-rule span:nth-child(3) { top: 0.9mm; }
   h1 { margin: 0 0 2mm; font-size: 11.5pt; font-style: normal; font-weight: 700; text-align: center; }
+  .receipt-page h1 { font-style: italic; }
   table.recipient, table.invoice-info, table.receipt-details, table.delivery-details, table.goods-receipt-details {
     width: 100%;
     margin: 0 0 5mm;
@@ -412,7 +413,7 @@ export function paymentPurpose(invoice) {
     : invoice.billingStage === 'dp'
     ? 'Pembayaran Uang Muka Alat/Barang'
       : invoice.billingStage === 'penuh'
-        ? 'Pembayaran Penuh Alat/Barang'
+        ? 'Pembayaran Penuh Barang/Jasa'
         : 'Pembayaran Invoice'
   return `${stage} No. ${invoice.number}`
 }
@@ -438,7 +439,7 @@ export function receiptPdf(receipt, invoice, company, fileName = '') {
     <table class="receipt-details">
       <tr><td class="label">Nomor Kwitansi</td><td class="colon">:</td><td class="value">${h(receipt.number)}</td></tr>
       <tr><td class="label">Telah Terima Dari</td><td class="colon">:</td><td class="value">${h(receipt.receivedFrom || invoice.companyName)}</td></tr>
-      <tr><td class="label">Uang Sejumlah</td><td class="colon">:</td><td class="value words">= ${h(receipt.amountWords || amountInWords(receipt.amount))} =</td></tr>
+      <tr><td class="label">Uang Sejumlah</td><td class="colon">:</td><td class="value words">${h(receipt.amountWords || amountInWords(receipt.amount))}</td></tr>
       <tr><td class="label">Untuk Pembayaran</td><td class="colon">:</td><td class="value">${h(receipt.description || paymentPurpose(invoice))}</td></tr>
     </table>
     <div class="bank-details"><div>${receiptStatement(receipt, company)}</div></div>
