@@ -50,7 +50,19 @@ const formatLongDate = (value) => {
   if (Number.isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date)
 }
-const createId = () => globalThis.crypto?.randomUUID?.() || `local-${Date.now()}-${Math.random().toString(36).slice(2)}`
+const createId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
+  const bytes = new Uint8Array(16)
+  try {
+    globalThis.crypto?.getRandomValues?.(bytes)
+  } catch { /* use the UUID-shaped fallback below */ }
+  if (!bytes.some(Boolean)) bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256) })
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+const isUuid = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value || ''))
 const periodKey = (date = today()) => date.slice(0, 7)
 const currentPeriod = periodKey()
 const defaultCompany = {
@@ -68,11 +80,11 @@ const defaultCompany = {
   signatory_name: "Rika Anggareni, S.M.",
   invoice_signatory_name: "Rika Anggareni, S.M.",
   logo: '/assets/company-logo.png',
-  numberBaselines: { [currentPeriod]: { quotation: 35, invoice: 7, receipt: 7 } },
+  numberBaselines: { [currentPeriod]: { quotation: 35, invoice: 7, receipt: 7, delivery_note: 0, goods_receipt: 0 } },
 }
 const previousCompanyDescriptions = ["Material Testing Equipment | Calibration Services | Equipment Repair & Maintenance", "Maintenance & Repair Services"]
-const labels = { quotation: 'Penawaran', invoice: 'Invoice', receipt: 'Kwitansi' }
-const codes = { quotation: 'QUO', invoice: 'INV', receipt: 'KWT' }
+const labels = { quotation: 'Penawaran', invoice: 'Invoice', receipt: 'Kwitansi', delivery_note: 'Surat Jalan', goods_receipt: 'Tanda Terima' }
+const codes = { quotation: 'QUO', invoice: 'INV', receipt: 'KWT', delivery_note: 'SJ', goods_receipt: 'TT' }
 const defaultWorkConditions = [
   'Garansi 1 Tahun',
   'Harga sudah termasuk kalibrasi',
@@ -98,7 +110,7 @@ const safeFilePart = (value, fallback) => String(value || fallback)
   .replace(/-+/g, '-')
   .replace(/[. ]+$/g, '')
 const pdfFileName = (type, number, companyName) => {
-  const title = type === 'quotation' ? 'QUOTATION' : type === 'invoice' ? 'INVOICE' : 'KWITANSI'
+  const title = ({ quotation: 'QUOTATION', invoice: 'INVOICE', receipt: 'KWITANSI', delivery_note: 'SURAT JALAN', goods_receipt: 'TANDA TERIMA' })[type] || 'DOKUMEN'
   const sequence = String(number || '').split('/')[0]
   return `${title} ${safeFilePart(sequence, 'TANPA-NOMOR')} - ${safeFilePart(companyName, 'TANPA-NAMA')}.pdf`
 }
@@ -121,7 +133,7 @@ const cacheRecord = (record) => {
 }
 const validCachedRecords = (records, documents = false) => records.every((record) =>
   record && typeof record === 'object' && typeof record.id === 'string' && typeof record.number === 'string' &&
-  (!documents || ['quotation', 'invoice'].includes(record.type)) &&
+  (!documents || ['quotation', 'invoice', 'delivery_note', 'goods_receipt'].includes(record.type)) &&
   (record.items === undefined || (Array.isArray(record.items) && record.items.every((item) => item && typeof item === 'object')))
 )
 function openWorkspaceCacheDatabase() {
@@ -298,7 +310,8 @@ async function compressProductImage(file) {
 function numberFor(type, date, documents, receipts, baselines = {}) {
   const [year, month] = todayAt(date).split('-')
   const code = codes[type]
-  const numberSuffix = new RegExp(`/${code}/KMT/[IVX]+/${year}$`)
+  const legacyCodePattern = type === 'goods_receipt' ? '(?:TT|TTB)' : code
+  const numberSuffix = new RegExp(`/${legacyCodePattern}/KMT/[IVX]+/${year}$`)
   const matches = (type === 'receipt' ? receipts : documents.filter((row) => row.type === type))
     .filter((row) => numberSuffix.test(String(row.number || '')))
     .map((row) => Number(String(row.number).split('/')[0]) || 0)
@@ -411,12 +424,25 @@ function newReceipt(invoice, documents, receipts, baselines = {}) {
   }
 }
 
+function newLogisticsDocument(type, documents, receipts, baselines = {}) {
+  const date = today()
+  const autoNumber = numberFor(type, date, documents, receipts, baselines)
+  return {
+    id: createId(), type, number: autoNumber, autoNumber, date, status: 'Draft',
+    sourceInvoiceId: '', sourceInvoiceNumber: '', sourceDeliveryNoteId: '', sourceDeliveryNoteNumber: '',
+    quotationNumber: '', orderNumber: '', recipientName: '', companyName: '', address: '', note: '',
+    items: [],
+  }
+}
+
 function Icon({ name }) {
   if (name === 'settings') return <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="15" cy="6" r="2" fill="white"/><circle cx="9" cy="12" r="2" fill="white"/><circle cx="17" cy="18" r="2" fill="white"/></svg>
   const paths = {
     quotation: <><path d="M7 3.75h7l4.25 4.3v12.2H7z"/><path d="M14 3.75v4.5h4.25M9.5 12h6M9.5 15.5h6"/></>,
     invoice: <><path d="M6.5 3.75h11v16.5h-11z"/><path d="M9 8h6M9 11.5h6M9 15h3"/></>,
     receipt: <><path d="M7 3.75h10v16.5l-2.5-1.8-2.5 1.8-2.5-1.8L7 20.25z"/><path d="M9.5 9.5h5M9.5 13h5"/></>,
+    delivery: <><path d="M3.5 6h10v12h-10zM13.5 10h4l3 3v5h-7"/><circle cx="7.5" cy="18" r="1.7"/><circle cx="17.5" cy="18" r="1.7"/></>,
+    goodsReceipt: <><path d="M4 5h16v14H4zM8 9h8M8 12h8"/><path d="m8 16 2 2 5-5"/></>,
     calendar: <><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M16 3v4M8 3v4M3.5 10h17"/></>,
     search: <><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4 4"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>,
@@ -555,7 +581,7 @@ function App() {
       const savedBaselines = savedCompany.numberBaselines || {}
       const numberBaselines = { ...defaultCompany.numberBaselines, ...savedBaselines }
       numberBaselines[currentPeriod] = Object.fromEntries(
-        ['quotation', 'invoice', 'receipt'].map((type) => [
+        ['quotation', 'invoice', 'receipt', 'delivery_note', 'goods_receipt'].map((type) => [
           type,
           Math.max(
             Number(defaultCompany.numberBaselines[currentPeriod][type] || 0),
@@ -826,7 +852,7 @@ function App() {
     ? ['Draft', 'Terkirim', 'Sudah Disetujui', 'Ditolak']
     : page === 'invoice'
       ? invoiceStatuses
-      : ['Draft', 'Belum Dikirim', 'Terkirim']
+        : page === 'receipt' ? ['Draft', 'Belum Dikirim', 'Terkirim'] : ['Draft', 'Siap Dikirim', 'Terkirim']
   const filtered = useMemo(() => {
     const filters = appliedFilters
     const orderedItems = [...items].sort((a, b) => {
@@ -949,20 +975,51 @@ function App() {
     setModal('receipt')
   }
 
+  const startLogisticsDocument = (type, source = null) => {
+    const form = newLogisticsDocument(type, documents, receipts, company.numberBaselines)
+    if (type === 'delivery_note' && source?.type === 'invoice') {
+      Object.assign(form, {
+        sourceInvoiceId: source.id,
+        sourceInvoiceNumber: source.number,
+        quotationNumber: source.quotationNumber || '',
+        recipientName: source.recipientName || '',
+        companyName: source.companyName || '',
+        address: source.address || '',
+        items: (source.items || []).map((item) => ({ ...item, id: createId(), image: '', price: 0, total: 0 })),
+      })
+    } else if (type === 'goods_receipt' && source?.type === 'delivery_note') {
+      Object.assign(form, {
+        sourceDeliveryNoteId: source.id,
+        sourceDeliveryNoteNumber: source.number,
+        sourceInvoiceNumber: source.sourceInvoiceNumber || '',
+        quotationNumber: source.quotationNumber || '',
+        orderNumber: source.orderNumber || '',
+        recipientName: source.recipientName || '',
+        companyName: source.companyName || '',
+        address: source.address || '',
+        items: (source.items || []).map((item) => ({ ...item, id: createId(), image: '', price: 0, total: 0, note: '' })),
+      })
+    }
+    setDocForm(form)
+    setModal('logistics')
+  }
+
   const saveDoc = async (event, asDraft = false) => {
     event?.preventDefault?.()
-    if (savingDocumentIds.current.has(docForm.id)) {
+    const documentId = isUuid(docForm.id) ? docForm.id : createId()
+    if (savingDocumentIds.current.has(documentId)) {
       setMessage('Dokumen masih disimpan. Tunggu sebentar lalu coba lagi.')
       return
     }
 
-    const previous = documents.find((row) => row.id === docForm.id) || null
+    const previous = documents.find((row) => row.id === documentId || row.id === docForm.id) || null
     if (previous?.type === 'invoice' && activeReceiptsForInvoice(previous, receipts).length > 0) {
       setMessage('Invoice terkunci karena sudah memiliki kwitansi aktif. Koreksi atau batalkan kwitansi terkait sebelum mengubah invoice.')
       return
     }
     const form = {
       ...docForm,
+      id: documentId,
       paymentTerms: profile.role === 'director' ? docForm.paymentTerms : previous?.paymentTerms ?? docForm.paymentTerms,
       status: asDraft ? 'Draft' : docForm.status,
       number: docForm.number.trim() || docForm.autoNumber || numberFor(docForm.type, docForm.date, documents, receipts, company.numberBaselines),
@@ -973,6 +1030,14 @@ function App() {
     }
     if (!asDraft && (!form.number || !form.companyName.trim() || form.items.length === 0)) {
       setMessage('Isi nomor, nama perusahaan, dan minimal satu barang.')
+      return
+    }
+    if (!asDraft && form.type === 'delivery_note' && !form.sourceInvoiceId) {
+      setMessage('Pilih invoice sumber untuk membuat Surat Jalan.')
+      return
+    }
+    if (!asDraft && form.type === 'goods_receipt' && !form.sourceDeliveryNoteId) {
+      setMessage('Pilih Surat Jalan sumber untuk membuat Tanda Terima.')
       return
     }
     if (form.type === 'invoice' && isSettlementInvoice(form)) {
@@ -1030,7 +1095,7 @@ function App() {
       setMessage(error.message || `${labels[form.type]} gagal disimpan.`)
       if (!modalRef.current) {
         setDocForm(form)
-        setModal('document')
+        setModal(['delivery_note', 'goods_receipt'].includes(form.type) ? 'logistics' : 'document')
       }
     }).finally(() => {
       savingDocumentIds.current.delete(form.id)
@@ -1208,7 +1273,7 @@ function App() {
     const items = normalizeDocumentItems(fullDocument.items ?? fullDocument.lineItems ?? fullDocument.products, fullDocument.id)
     const settlementInvoice = isSettlementInvoice(fullDocument)
     setDocForm({ ...fullDocument, ...(settlementInvoice ? { invoicePurpose: 'pelunasan', billingStage: 'pelunasan', billingLabel: 'Pelunasan', status: invoiceStatusForDocument(fullDocument) } : {}), number: fullDocument.number || autoNumber, autoNumber: fullDocument.autoNumber || autoNumber, dueDate: fullDocument.dueDate === addDaysToDate(fullDocument.date, 14) ? '' : fullDocument.dueDate || '', phone: fullDocument.phone === defaultPhone ? '' : fullDocument.phone || '', paymentTerms: fullDocument.paymentTerms || defaultPaymentTerms, vatRate: fullDocument.vatRate ?? fullDocument.pphRate ?? 0, vatAmount: fullDocument.vatAmount ?? fullDocument.pph ?? 0, items: items.length ? items : [{ id: createId(), name: '', specification: 'N/A', quantity: 1, unit: 'Unit', price: 0, total: 0, image: '' }] })
-    setModal('document')
+    setModal(['delivery_note', 'goods_receipt'].includes(fullDocument.type) ? 'logistics' : 'document')
     } catch (error) {
       setMessage(error.message || 'Data dokumen gagal dibuka. Coba lagi.')
     }
@@ -1463,7 +1528,7 @@ function App() {
   return <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <aside className="sidebar">
       <div className="brand"><img src={company.logo || '/assets/company-logo.png'} alt=""/><div><strong>KUATEST</strong><strong>MEGA TAMA</strong></div></div>
-      {['quotation', 'invoice', 'receipt'].map((key) => <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} onClick={() => { setPage(key); setQuery(''); setStatusFilter('all'); setDatePeriod('all'); setDateAnchor(today()); setAppliedFilters({ query: '', status: 'all', period: 'all', date: today() }); setCurrentPage(1) }}><Icon name={key}/><span>{labels[key]}</span></button>)}
+      {['quotation', 'invoice', 'receipt', 'delivery_note', 'goods_receipt'].map((key) => <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} onClick={() => { setPage(key); setQuery(''); setStatusFilter('all'); setDatePeriod('all'); setDateAnchor(today()); setAppliedFilters({ query: '', status: 'all', period: 'all', date: today() }); setCurrentPage(1) }}><Icon name={key === 'delivery_note' ? 'delivery' : key === 'goods_receipt' ? 'goodsReceipt' : key}/><span>{labels[key]}</span></button>)}
       <div className="sidebar-spacer" />
     </aside>
 
@@ -1480,10 +1545,12 @@ function App() {
       </div></header>
 
       <section className={`page-content page-content-${page}`}>
-        <div className={`page-heading${page === 'quotation' ? ' quotation-heading' : ' document-heading'}`}><div className="heading-copy"><h1>{title}</h1><p>{page === 'receipt' ? 'Penerimaan pembayaran dari invoice' : page === 'quotation' ? 'Daftar penawaran pelanggan' : 'Daftar tagihan pelanggan'}</p></div>
+        <div className={`page-heading${page === 'quotation' ? ' quotation-heading' : ' document-heading'}`}><div className="heading-copy"><h1>{title}</h1><p>{page === 'receipt' ? 'Penerimaan pembayaran dari invoice' : page === 'quotation' ? 'Daftar penawaran pelanggan' : page === 'delivery_note' ? 'Dokumen pengiriman barang berdasarkan invoice' : page === 'goods_receipt' ? 'Konfirmasi penerimaan barang dari Surat Jalan' : 'Daftar tagihan pelanggan'}</p></div>
           {page === 'receipt'
             ? <button className="button primary" disabled={actionsLocked} onClick={() => startReceipt()}><Icon name="plus"/>Buat Kwitansi</button>
-            : <button type="button" className="button primary" disabled={actionsLocked} onClick={() => startDocument(page)}><Icon name="plus"/>Buat {title}</button>}
+            : ['delivery_note', 'goods_receipt'].includes(page)
+              ? <button type="button" className="button primary" disabled={actionsLocked} onClick={() => startLogisticsDocument(page)}><Icon name="plus"/>Buat {title}</button>
+              : <button type="button" className="button primary" disabled={actionsLocked} onClick={() => startDocument(page)}><Icon name="plus"/>Buat {title}</button>}
           {['quotation', 'invoice', 'receipt'].includes(page) && <div className="hero-illustration" aria-hidden="true"><svg viewBox="0 0 270 250" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><filter id="clipboard-shadow" x="22" y="16" width="238" height="235" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="9"/></filter><linearGradient id="clipboard-frame" x1="54" y1="44" x2="204" y2="216" gradientUnits="userSpaceOnUse"><stop stopColor="#67B8FF"/><stop offset="1" stopColor="#0872DF"/></linearGradient></defs><ellipse cx="136" cy="218" rx="92" ry="17" fill="#062E68" fillOpacity=".45" filter="url(#clipboard-shadow)"/><g transform="rotate(10 135 127)"><rect x="51" y="38" width="158" height="184" rx="22" fill="url(#clipboard-frame)"/><rect x="65" y="52" width="130" height="154" rx="13" fill="#F8FBFF"/><rect x="111" y="34" width="55" height="26" rx="8" fill="#F8B900"/><rect x="119" y="29" width="39" height="10" rx="5" fill="#FFD64A"/><rect x="82" y="79" width="20" height="20" rx="4" fill="#E9F4FF" stroke="#1473D1" strokeWidth="3"/><path d="m87 88 4 4 7-9" stroke="#1473D1" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><path d="M116 85h54M116 94h40" stroke="#8FA8C8" strokeWidth="5" strokeLinecap="round"/><rect x="82" y="116" width="20" height="20" rx="4" fill="#E9F4FF" stroke="#1473D1" strokeWidth="3"/><path d="m87 125 4 4 7-9" stroke="#1473D1" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><path d="M116 122h54M116 131h34" stroke="#8FA8C8" strokeWidth="5" strokeLinecap="round"/><rect x="82" y="153" width="20" height="20" rx="4" fill="#E9F4FF" stroke="#A7BAD3" strokeWidth="3"/><path d="M116 159h49M116 168h31" stroke="#A7BAD3" strokeWidth="5" strokeLinecap="round"/></g><g transform="rotate(28 203 158)"><path d="M204 82 216 90 163 187 151 179 204 82Z" fill="#0B75D1"/><path d="m151 179 12 8-17 19 5-27Z" fill="#F6C04A"/><path d="m147 194-1 12 8-9" fill="#143965"/><path d="m204 82 6-11a7 7 0 0 1 12 7l-6 12-12-8Z" fill="#F5B825"/><path d="m202 86 12 8" stroke="#DCEEFF" strokeWidth="4"/></g></svg></div>}
         </div>
 
@@ -1512,7 +1579,7 @@ function App() {
           {['cached', 'cached-error'].includes(recordsStatus) && (documents.length > 0 || receipts.length > 0) && <div className={`records-sync-notice${recordsStatus === 'cached-error' ? ' is-error' : ''}`} role={recordsStatus === 'cached-error' ? 'alert' : 'status'}>
             {recordsStatus === 'cached' ? <><Icon name="loading"/><span>Data tersimpan sedang disinkronkan. Tombol perubahan aktif setelah sinkronisasi selesai.</span></> : <><span>Sinkronisasi gagal{recordsError ? `: ${recordsError}` : '.'} Tombol perubahan dinonaktifkan agar data lama tidak menimpa data terbaru.</span><button type="button" className="button subtle" onClick={retryDataLoad}>Coba lagi</button></>}
           </div>}
-          <div className="table-scroll"><table><thead><tr><th>Nomor</th><th>Tanggal</th><th>Perusahaan</th><th>Status</th><th>Total</th><th className="actions-heading">Aksi</th></tr></thead>
+          <div className="table-scroll"><table className={['delivery_note', 'goods_receipt'].includes(page) ? 'logistics-document-table' : ''}><thead><tr><th>Nomor</th><th>Tanggal</th><th>Perusahaan</th><th>Status</th><th>{page === 'delivery_note' ? 'No. Invoice' : page === 'goods_receipt' ? 'No. Surat Jalan' : 'Total'}</th><th className="actions-heading">Aksi</th></tr></thead>
             <tbody>{visibleRecords.map((record) => {
               const pdfKey = `${page}:${record.id}`
               const settlementInvoice = page === 'invoice' && isSettlementInvoice(record)
@@ -1528,7 +1595,7 @@ function App() {
                 if (page === 'receipt') editReceipt(record)
                 else editDocument(record)
               }}>
-                <td className={'number-cell number-cell-' + page}><span className="row-document-icon"><Icon name={page === 'receipt' ? 'receipt' : page}/></span><span>{record.number}</span></td>
+                <td className={'number-cell number-cell-' + page}><span className="row-document-icon"><Icon name={page === 'receipt' ? 'receipt' : page === 'delivery_note' ? 'delivery' : page === 'goods_receipt' ? 'goodsReceipt' : page}/></span><span className="document-number-text">{record.number}</span></td>
                 {page === 'quotation' ? <><td>{rowDate}</td><td className="company-cell">{record.companyName || '-'}</td><td className="status-cell"><select className={`status-select${(record.status || 'Draft') === 'Draft' ? ' status-select-draft' : record.status === 'Ditolak' ? ' status-select-rejected' : ''}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                   {['Draft', 'Terkirim', 'Sudah Disetujui', 'Ditolak'].map((status) => <option key={status} value={status}>{status === 'Sudah Disetujui' ? 'Disetujui' : status}</option>)}
                 </select></td><td className="amount-cell">{money(docTotal(record))}</td></> : <>
@@ -1536,10 +1603,12 @@ function App() {
                   <td className="company-cell" title={record.companyName || record.receivedFrom || '-'}>{record.companyName || record.receivedFrom || '-'}</td>
                   <td className="status-cell">{page === 'receipt' ? <select className={`status-select${(record.sendStatus || 'Belum Dikirim') === 'Draft' ? ' status-select-draft' : ''}`} value={record.sendStatus || 'Belum Dikirim'} onChange={(event) => changeReceiptStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {['Draft', 'Belum Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
-                  </select> : <select className={`status-select${rowInvoiceStatus === 'Draft' ? ' status-select-draft' : ''}`} value={rowInvoiceStatus} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                  </select> : page === 'invoice' ? <select className={`status-select${rowInvoiceStatus === 'Draft' ? ' status-select-draft' : ''}`} value={rowInvoiceStatus} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {rowInvoiceStatuses.map((status) => <option key={status} value={status}>{invoiceStatusLabel(status)}</option>)}
+                  </select> : <select className={`status-select${(record.status || 'Draft') === 'Draft' ? ' status-select-draft' : ''}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                    {['Draft', 'Siap Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
                   </select>}</td>
-                  <td className="amount-cell">{money(page === 'receipt' ? record.amount : docTotal(record))}</td>
+                  <td className={`amount-cell${['delivery_note', 'goods_receipt'].includes(page) ? ' reference-number-cell' : ''}`} title={page === 'delivery_note' ? record.sourceInvoiceNumber || '—' : page === 'goods_receipt' ? record.sourceDeliveryNoteNumber || '—' : undefined}>{page === 'receipt' ? money(record.amount) : page === 'delivery_note' ? <span>{record.sourceInvoiceNumber || '—'}</span> : page === 'goods_receipt' ? <span>{record.sourceDeliveryNoteNumber || '—'}</span> : money(docTotal(record))}</td>
                 </>}
                 <td><div className={`row-actions${page === 'quotation' ? ' quotation-actions' : ''}`}>
                   {page === 'quotation' ? <>
@@ -1553,6 +1622,8 @@ function App() {
                     <button className={`icon-button${isDownloadingPdf ? ' is-loading' : ''}`} title={isDownloadingPdf ? 'Mengunduh PDF...' : 'Unduh PDF'} aria-label="Unduh PDF" disabled={isPdfBusy} aria-busy={isDownloadingPdf} onClick={() => downloadRecordPdf(record)}><Icon name={isDownloadingPdf ? 'loading' : 'download'}/></button>
                     <button className="icon-button" title={isSavingDocument ? "Menyimpan..." : "Ubah"} disabled={actionsLocked || isSavingDocument} onClick={() => page === 'receipt' ? editReceipt(record) : editDocument(record)}><Icon name="edit"/></button>
                     {page === 'invoice' && <button className="icon-button" title="Buat kwitansi dari invoice" disabled={actionsLocked} onClick={() => startReceipt(record)}><Icon name="receiptAdd"/></button>}
+                    {page === 'invoice' && <button className="icon-button" title="Buat Surat Jalan" aria-label="Buat Surat Jalan" disabled={actionsLocked} onClick={() => startLogisticsDocument('delivery_note', record)}><Icon name="delivery"/></button>}
+                    {page === 'delivery_note' && <button className="icon-button" title="Buat Tanda Terima" aria-label="Buat Tanda Terima" disabled={actionsLocked} onClick={() => startLogisticsDocument('goods_receipt', record)}><Icon name="goodsReceipt"/></button>}
                     {profile.role === 'director' && <button className="icon-button danger" title="Hapus" disabled={actionsLocked} onClick={() => remove(record, page === 'receipt' ? 'receipts' : 'documents')}><Icon name="trash"/></button>}
                   </>}
                 </div></td>
@@ -1566,9 +1637,10 @@ function App() {
       </section>
     </main>
 
-    {!modal && <button type="button" className="floating-create-button" disabled={actionsLocked} aria-label={'Buat ' + title} title={'Buat ' + title} onClick={() => page === 'receipt' ? startReceipt() : startDocument(page)}><Icon name="plus"/></button>}
+    {!modal && <button type="button" className="floating-create-button" disabled={actionsLocked} aria-label={'Buat ' + title} title={'Buat ' + title} onClick={() => page === 'receipt' ? startReceipt() : ['delivery_note', 'goods_receipt'].includes(page) ? startLogisticsDocument(page) : startDocument(page)}><Icon name="plus"/></button>}
 
     {modal === 'document' && docForm && <DocumentModal document={docForm} setDocument={setDocForm} onClose={() => setModal(null)} onSave={saveDoc} onSaveDraft={() => saveDoc(null, true)} onCreateSettlement={startSettlementInvoice} company={company} documents={documents} receipts={receipts} isExisting={documents.some((row) => row.id === docForm.id)} canEditPayment={profile.role === 'director'}/>}
+    {modal === 'logistics' && docForm && <LogisticsModal document={docForm} setDocument={setDocForm} isExisting={documents.some((row) => row.id === docForm.id)} documents={documents} invoices={documents.filter((row) => row.type === 'invoice')} deliveryNotes={documents.filter((row) => row.type === 'delivery_note')} baselines={company.numberBaselines} onClose={() => setModal(null)} onSave={saveDoc} onSaveDraft={() => saveDoc(null, true)}/>}
     {modal === 'receipt' && receiptForm && <ReceiptModal receipt={receiptForm} setReceipt={setReceiptForm} documents={documents} receipts={receipts} baselines={company.numberBaselines} onClose={() => setModal(null)} onSave={saveReceiptForm} onSaveDraft={() => saveReceiptForm(null, true)} setMessage={setMessage}/>}
     {modal === 'settings' && (profile.role === 'director' ? <SettingsModal settings={settingsForm} setSettings={setSettingsForm} onClose={() => setModal(null)} onSave={saveCompanySettings}/> : <div className="toast">Hanya direktur yang dapat mengubah detail perusahaan.</div>)}
     {message && <div className="toast" role="status"><span>{message}</span>{readyPdf && <button type="button" className="toast-action" onClick={openReadyPdf}>Buka PDF</button>}<button onClick={() => { if (readyPdf) { URL.revokeObjectURL(readyPdf.url); setReadyPdf(null) } setMessage('') }} aria-label="Tutup"><Icon name="close"/></button></div>}
@@ -1697,6 +1769,67 @@ function DocumentModal({ document, setDocument, onClose, onSave, onSaveDraft, on
         {document.type === 'invoice' && <section className="form-section"><h3>Syarat dan keterangan</h3><div className="form-grid"><Field label="Cara pembayaran" className="full payment-method-field"><textarea rows="2" value={document.paymentTerms || ''} disabled={!canEditPayment} onChange={(event) => set('paymentTerms', event.target.value)} /></Field></div></section>}
       </div>
       <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button>{['quotation', 'invoice'].includes(document.type) && <button type="button" className="button subtle draft-save-button" disabled={pendingImageCount > 0} onClick={onSaveDraft}>Masukkan ke Draft</button>}<button type="submit" className="button primary" disabled={pendingImageCount > 0}>Simpan {labels[document.type]}</button>{document.type === 'invoice' && isExisting && document.billingStage === 'dp' && !settlementInvoice && !document.relatedInvoiceId && !settlementExists && !anotherInvoiceExists && <button type="button" className="button subtle settlement-create-button" onClick={() => onCreateSettlement(document)}>Buat Invoice Pelunasan</button>}</div>
+    </form>
+  </div>
+}
+
+function LogisticsModal({ document, setDocument, isExisting, documents, invoices, deliveryNotes, baselines, onClose, onSave, onSaveDraft }) {
+  const type = document.type
+  const isDeliveryNote = type === 'delivery_note'
+  const set = (key, value) => setDocument((current) => ({ ...current, [key]: value }))
+  const setItem = (id, key, value) => setDocument((current) => ({ ...current, items: current.items.map((item) => item.id === id ? { ...item, [key]: value } : item) }))
+  const selectInvoice = (id) => {
+    const invoice = invoices.find((row) => row.id === id)
+    setDocument((current) => ({ ...current,
+      sourceInvoiceId: invoice?.id || '', sourceInvoiceNumber: invoice?.number || '',
+      quotationNumber: invoice?.quotationNumber || '', recipientName: invoice?.recipientName || '',
+      companyName: invoice?.companyName || '', address: invoice?.address || '',
+      items: (invoice?.items || []).map((item) => ({ ...item, id: createId(), image: '', price: 0, total: 0 })),
+    }))
+  }
+  const selectDeliveryNote = (id) => {
+    const source = deliveryNotes.find((row) => row.id === id)
+    setDocument((current) => ({ ...current,
+      sourceDeliveryNoteId: source?.id || '', sourceDeliveryNoteNumber: source?.number || '',
+      sourceInvoiceNumber: source?.sourceInvoiceNumber || '', quotationNumber: source?.quotationNumber || '',
+      orderNumber: source?.orderNumber || '', recipientName: source?.recipientName || '',
+      companyName: source?.companyName || '', address: source?.address || '',
+      items: (source?.items || []).map((item) => ({ ...item, id: createId(), image: '', price: 0, total: 0, note: '' })),
+    }))
+  }
+  const addItem = () => setDocument((current) => ({ ...current, items: [...current.items, { id: createId(), name: '', specification: '', quantity: 1, unit: 'Unit', note: '' }] }))
+  const removeItem = (id) => setDocument((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }))
+  const sourceOptions = isDeliveryNote ? invoices : deliveryNotes
+  const sourceValue = isDeliveryNote ? document.sourceInvoiceId : document.sourceDeliveryNoteId
+  const sourceChange = isDeliveryNote ? selectInvoice : selectDeliveryNote
+  const sourceLabel = isDeliveryNote ? 'Invoice sumber' : 'Surat Jalan sumber'
+
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <form className="modal logistics-modal" onSubmit={onSave}>
+      <div className="modal-head"><div><h2>{isExisting ? 'Ubah' : 'Buat'} {labels[type]}</h2><p>{isDeliveryNote ? 'Pilih invoice untuk mengambil data pelanggan dan barang.' : 'Pilih Surat Jalan untuk mengambil data pengiriman.'}</p></div><button type="button" className="icon-button" onClick={onClose} aria-label="Tutup"><Icon name="close"/></button></div>
+      <div className="modal-body">
+        <section className="form-section"><h3>Informasi dokumen</h3><div className="form-grid">
+          <Field label={sourceLabel} required className="full"><select required value={sourceValue || ''} onChange={(event) => sourceChange(event.target.value)}><option value="">Pilih {sourceLabel.toLowerCase()}</option>{sourceOptions.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map((source) => <option key={source.id} value={source.id}>{source.number} · {source.companyName || ''} · {formatLongDate(source.date)}</option>)}</select></Field>
+          <Field label={isDeliveryNote ? 'Nomor Surat Jalan' : 'Nomor Tanda Terima'}><input value={document.number || ''} onChange={(event) => set('number', event.target.value)}/></Field>
+          <Field label="Tanggal" required><DateInput required ariaLabel="Tanggal dokumen" value={document.date} onChange={(date) => setDocument((current) => { const nextNumber = numberFor(type, date, documents, [], baselines); return { ...current, date, number: current.autoNumber && (!current.number || current.number === current.autoNumber) ? nextNumber : current.number, autoNumber: nextNumber } })}/></Field>
+          <Field label="Nama Perusahaan"><input value={document.companyName || ''} onChange={(event) => set('companyName', event.target.value)}/></Field>
+          {isDeliveryNote && <Field label="Perusahaan"><input value={document.companyName || ''} onChange={(event) => set('companyName', event.target.value)}/></Field>}
+          <Field label={isDeliveryNote ? 'Alamat' : 'Alamat Perusahaan'} className="full"><textarea rows="2" value={document.address || ''} onChange={(event) => set('address', event.target.value)}/></Field>
+          <Field label="Status"><select value={document.status || 'Draft'} onChange={(event) => set('status', event.target.value)}><option>Draft</option><option>Siap Dikirim</option><option>Terkirim</option></select></Field>
+        </div></section>
+        <section className="form-section"><div className="section-heading-row"><div><h3>{isDeliveryNote ? 'Barang yang dikirim' : 'Barang yang diterima'}</h3><p>Nama dan jumlah dapat disesuaikan untuk pengiriman ini.</p></div><button type="button" className="button subtle" onClick={addItem}><Icon name="plus"/>Tambah barang</button></div>
+          {!document.items.length && <p className="logistics-empty-items">Pilih dokumen sumber atau tambahkan barang.</p>}
+          {document.items.map((item, index) => <div className="logistics-item" key={item.id}><strong className="logistics-item-index">{String(index + 1).padStart(2, '0')}</strong><button type="button" className="icon-button danger logistics-item-remove" onClick={() => removeItem(item.id)} aria-label={`Hapus barang ${index + 1}`}><Icon name="trash"/></button>
+            <Field label="Nama barang" required><input required value={item.name || ''} onChange={(event) => setItem(item.id, 'name', event.target.value)}/></Field>
+            {!isDeliveryNote && <Field label="Spesifikasi"><textarea rows="2" value={item.specification || ''} onChange={(event) => setItem(item.id, 'specification', event.target.value)}/></Field>}
+            <Field label="Jumlah" required><AmountInput required min="0.01" value={item.quantity ?? 1} onValueChange={(value) => setItem(item.id, 'quantity', Number(value || 0))}/></Field>
+            <Field label="Satuan"><input value={item.unit || ''} onChange={(event) => setItem(item.id, 'unit', event.target.value)}/></Field>
+            {!isDeliveryNote && <Field label="Keterangan"><input value={item.note || ''} onChange={(event) => setItem(item.id, 'note', event.target.value)}/></Field>}
+          </div>)}
+        </section>
+        {!isDeliveryNote && <section className="form-section"><Field label="Catatan"><textarea rows="3" value={document.note || ''} onChange={(event) => set('note', event.target.value)}/></Field></section>}
+      </div>
+      <div className="modal-foot"><button type="button" className="button subtle" onClick={onClose}>Batal</button><button type="button" className="button subtle draft-save-button" onClick={onSaveDraft}>Masukkan ke Draft</button><button type="submit" className="button primary">Simpan {labels[type]}</button></div>
     </form>
   </div>
 }

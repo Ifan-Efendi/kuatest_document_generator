@@ -13,7 +13,7 @@ export function pdfPayloadHtml(payload) {
       : null
   }
 
-  return ['quotation', 'invoice'].includes(payload.document?.type)
+  return ['quotation', 'invoice', 'delivery_note', 'goods_receipt'].includes(payload.document?.type)
     ? documentPdf(payload.document, company, payload.fileName)
     : null
 }
@@ -93,8 +93,8 @@ export async function renderPdfPayload(payload, launchOptions) {
   try {
     const page = await browser.newPage()
     page.setDefaultNavigationTimeout(15_000)
-    const isQuotation = payload.document?.type === 'quotation'
-    const isDocument = ['quotation', 'invoice'].includes(payload.document?.type)
+    const isQuotation = ['quotation', 'delivery_note'].includes(payload.document?.type)
+    const isDocument = ['quotation', 'invoice', 'delivery_note', 'goods_receipt'].includes(payload.document?.type)
     await page.setJavaScriptEnabled(isDocument)
     await page.setRequestInterception(true)
     page.on('request', (outgoing) => {
