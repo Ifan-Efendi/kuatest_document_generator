@@ -441,7 +441,7 @@ export function receiptPdf(receipt, invoice, company, fileName = '') {
       <tr><td class="label">Nomor Kwitansi</td><td class="colon">:</td><td class="value">${h(receipt.number)}</td></tr>
       <tr><td class="label">Telah Terima Dari</td><td class="colon">:</td><td class="value">${h(receipt.receivedFrom || invoice.companyName)}</td></tr>
       <tr><td class="label">Uang Sejumlah</td><td class="colon">:</td><td class="value words">${h(receipt.amountWords || amountInWords(receipt.amount))}</td></tr>
-      <tr><td class="label">Untuk Pembayaran</td><td class="colon">:</td><td class="value">${h(receipt.description || paymentPurpose(invoice))}</td></tr>
+      <tr><td class="label">Untuk Pembayaran</td><td class="colon">:</td><td class="value">${h(String(receipt.description || paymentPurpose(invoice)).replace(/Pembayaran Penuh Alat\/Barang/g, "Pembayaran Penuh Barang/Jasa"))}</td></tr>
     </table>
     <div class="bank-details"><div>${receiptStatement(receipt, company)}</div></div>
     <div class="amount"><div class="amount-band"></div><table><tr><td class="currency">Rp.</td><td class="number">${rupiah(receipt.amount)}</td></tr></table></div>
