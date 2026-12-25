@@ -3071,9 +3071,28 @@ html .app-shell .sidebar .brand span {
   font-size: 12px;
 }
 .table-scroll td.status-cell .status-select.status-select-draft {
-  color: #8a5a00;
-  border-color: #efc76f;
-  background: #fff7df;
+  color: #475467 !important;
+  -webkit-text-fill-color: #475467;
+  border-color: #d0d5dd;
+  background: #eaecf0;
+}
+.table-scroll td.status-cell .status-select.status-select-down-payment {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  border-color: #e87500;
+  background: #e87500;
+}
+.table-scroll td.status-cell .status-select.status-select-full-bill {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  border-color: #2259d6;
+  background: #2259d6;
+}
+.table-scroll td.status-cell .status-select.status-select-paid {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff;
+  border-color: #079455;
+  background: #079455;
 }
 .table-scroll td.status-cell .status-select.status-select-rejected {
   color: #fff !important;

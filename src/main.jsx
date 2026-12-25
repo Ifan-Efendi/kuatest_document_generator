@@ -375,6 +375,16 @@ const invoiceStatusValue = (status) => {
   return invoiceStatuses.includes(status) ? status : 'Tagihan Penuh'
 }
 const invoiceStatusLabel = (status) => invoiceStatusValue(status) === 'DP' ? 'Uang Muka' : invoiceStatusValue(status)
+const statusColorClass = (status, documentType = '') => {
+  if (status === 'Draft') return ' status-select-draft'
+  if (status === 'Ditolak') return ' status-select-rejected'
+  if (['DP', 'Uang Muka'].includes(status)) return ' status-select-down-payment'
+  if (['Belum Dikirim', 'Siap Dikirim'].includes(status)) return ' status-select-full-bill'
+  if (status === 'Terkirim' && documentType === 'quotation') return ' status-select-full-bill'
+  if (status === 'Tagihan Penuh') return ' status-select-full-bill'
+  if (['Lunas', 'Terkirim', 'Sudah Disetujui', 'Disetujui'].includes(status)) return ' status-select-paid'
+  return ''
+}
 const isSettlementInvoice = (invoice) => Boolean(invoice && invoice.type === 'invoice' && (
   invoice.invoicePurpose === 'pelunasan' || invoice.billingStage === 'pelunasan' || invoice.relatedInvoiceId
 ))
@@ -1596,16 +1606,16 @@ function App() {
                 else editDocument(record)
               }}>
                 <td className={'number-cell number-cell-' + page}><span className="row-document-icon"><Icon name={page === 'receipt' ? 'receipt' : page === 'delivery_note' ? 'delivery' : page === 'goods_receipt' ? 'goodsReceipt' : page}/></span><span className="document-number-text">{record.number}</span></td>
-                {page === 'quotation' ? <><td>{rowDate}</td><td className="company-cell">{record.companyName || '-'}</td><td className="status-cell"><select className={`status-select${(record.status || 'Draft') === 'Draft' ? ' status-select-draft' : record.status === 'Ditolak' ? ' status-select-rejected' : ''}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                {page === 'quotation' ? <><td>{rowDate}</td><td className="company-cell">{record.companyName || '-'}</td><td className="status-cell"><select className={`status-select${statusColorClass(record.status || 'Draft', 'quotation')}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                   {['Draft', 'Terkirim', 'Sudah Disetujui', 'Ditolak'].map((status) => <option key={status} value={status}>{status === 'Sudah Disetujui' ? 'Disetujui' : status}</option>)}
                 </select></td><td className="amount-cell">{money(docTotal(record))}</td></> : <>
                   <td>{rowDate}</td>
                   <td className="company-cell" title={record.companyName || record.receivedFrom || '-'}>{record.companyName || record.receivedFrom || '-'}</td>
-                  <td className="status-cell">{page === 'receipt' ? <select className={`status-select${(record.sendStatus || 'Belum Dikirim') === 'Draft' ? ' status-select-draft' : ''}`} value={record.sendStatus || 'Belum Dikirim'} onChange={(event) => changeReceiptStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                  <td className="status-cell">{page === 'receipt' ? <select className={`status-select${statusColorClass(record.sendStatus || 'Belum Dikirim')}`} value={record.sendStatus || 'Belum Dikirim'} onChange={(event) => changeReceiptStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {['Draft', 'Belum Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
-                  </select> : page === 'invoice' ? <select className={`status-select${rowInvoiceStatus === 'Draft' ? ' status-select-draft' : ''}`} value={rowInvoiceStatus} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                  </select> : page === 'invoice' ? <select className={`status-select${statusColorClass(rowInvoiceStatus)}`} value={rowInvoiceStatus} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {rowInvoiceStatuses.map((status) => <option key={status} value={status}>{invoiceStatusLabel(status)}</option>)}
-                  </select> : <select className={`status-select${(record.status || 'Draft') === 'Draft' ? ' status-select-draft' : ''}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
+                  </select> : <select className={`status-select${statusColorClass(record.status || 'Draft')}`} value={record.status || 'Draft'} onChange={(event) => changeStatus(record, event.target.value)} aria-label={`Status ${record.number}`} disabled={actionsLocked || isSavingDocument}>
                     {['Draft', 'Siap Dikirim', 'Terkirim'].map((status) => <option key={status}>{status}</option>)}
                   </select>}</td>
                   <td className={`amount-cell${['delivery_note', 'goods_receipt'].includes(page) ? ' reference-number-cell' : ''}`} title={page === 'delivery_note' ? record.sourceInvoiceNumber || '—' : page === 'goods_receipt' ? record.sourceDeliveryNoteNumber || '—' : undefined}>{page === 'receipt' ? money(record.amount) : page === 'delivery_note' ? <span>{record.sourceInvoiceNumber || '—'}</span> : page === 'goods_receipt' ? <span>{record.sourceDeliveryNoteNumber || '—'}</span> : money(docTotal(record))}</td>
