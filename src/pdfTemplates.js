@@ -333,7 +333,7 @@ export function documentPdf(document, company, fileName = '') {
       <table class="items"><colgroup><col style="width:4.5%"><col style="width:33.5%"><col style="width:8%"><col style="width:8%"><col style="width:23%"><col style="width:23%"></colgroup>
         <thead><tr><th>No</th><th>Deskripsi</th><th>Jumlah</th><th>Satuan</th><th>Harga</th><th>Total</th></tr></thead><tbody>${invoiceRows(document)}</tbody></table>
       ${invoiceTerms}
-      <div class="invoice-signature-placement"><div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art"></div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div></div>
+      <div class="invoice-signature-placement"><div class="signatures"><div class="signature"><div>${company.city ? `${h(company.city)}, ` : ''}${dateLong(document.date)}</div><div>Hormat kami,</div><div class="signature-art">${document.includeSignatureStamp ? signImages(company, document) : ''}</div><div class="signatory-name">${h(company.invoice_signatory_name || company.name)}</div><div>Finance</div></div></div></div>
       </section>`
     : `<section class="document-page quotation-document${hasAdjustments ? ' has-adjustments' : ''}">${companyLetterhead(company, company.logo)}
       <h1>QUOTATION</h1>

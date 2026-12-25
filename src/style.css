@@ -1529,6 +1529,25 @@ html .app-shell .sidebar .brand span {
 }
 .modal:not(.settings-modal) .grand-total-panel span { font-size: 16px; font-weight: 750; }
 .modal:not(.settings-modal) .grand-total-panel strong { color: #0b3973; font-size: 22px; font-weight: 850; }
+.modal:not(.settings-modal) .invoice-signature-option {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #355373;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.modal:not(.settings-modal) .invoice-signature-option input {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  margin: 1px 0 0;
+  accent-color: #0755a8;
+  cursor: pointer;
+}
 @media (max-width: 700px) {
   .modal:not(.settings-modal) .grand-total-panel { margin-top: 11px; padding: 12px 14px; }
   .modal:not(.settings-modal) .grand-total-panel span { font-size: 14px; }
